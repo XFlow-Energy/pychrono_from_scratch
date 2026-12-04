@@ -6,3 +6,5 @@
 New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name "LongPathsEnabled" -Value 1 -PropertyType DWORD -Force
 Start-Process -Verb RunAs "git" "config","--system","core.longpaths","true"
 ```
+
+- `uv build` should build the wheel. or at least *a* wheel. Haven't made sure it works yet.
