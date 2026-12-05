@@ -3,6 +3,66 @@ revision = 5
 requires-python = ">=3.12"
 
 [[package]]
+name = "intel-cmplr-lib-ur"
+version = "2026.2.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "umf" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d3/9c/796be24918e09a1318cb8a09b54130e7f0fe602054ec43e7d71bafa812c8/intel_cmplr_lib_ur-2026.2.1-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:5b4569eccc741bc9ccbab95a68df16c985f74034bdac46a5e1dcabcc0cbbbfa5", size = 33076007, upload-time = "2026-11-26T12:10:41.318Z" },
+    { url = "https://files.pythonhosted.org/packages/93/0a/c70ed3254e4a930d40046c252faf4cc7de3f0605662a2ac5401004ce6ae6/intel_cmplr_lib_ur-2026.2.1-py2.py3-none-win_amd64.whl", hash = "sha256:595467ba78a063ea2db59ce339d4a3db9968e09a0314c4c2896dd33713714ed6", size = 676536, upload-time = "2026-11-26T12:09:14.951Z" },
+]
+
+[[package]]
+name = "intel-openmp"
+version = "2026.2.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "intel-cmplr-lib-ur" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/15/1d/d35b51b466e85d21c4e92f5e0cbbebe81450779bd6d3e0d6e3ae78b1c3aa/intel_openmp-2026.2.1-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:3d5ff37f77fc6500bf2f15d66f0d7c0a2dd4bda26d56396ead80f7140b3bbf7f", size = 50318070, upload-time = "2026-11-26T12:11:10.817Z" },
+    { url = "https://files.pythonhosted.org/packages/0a/8a/f806005058d543abad76c2dc371b016b15e59808849e620a7f1e243c90f7/intel_openmp-2026.2.1-py2.py3-none-win_amd64.whl", hash = "sha256:b965b716552c0060494c10313acdb9c0c3b3ccea456441536ed2114be380348c", size = 23207007, upload-time = "2026-11-26T12:09:32.004Z" },
+]
+
+[[package]]
+name = "mkl"
+version = "2026.2.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "intel-openmp" },
+    { name = "tbb" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/79/bb/558b5279eaf1e830371d061c52dc81ed21fd15e15cb3bde14db00d8e7477/mkl-2026.2.2-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:da6a4d229212bd108929feab917e250bbed701320b84fdec47676e313c4e6152", size = 229090674, upload-time = "2026-11-26T12:08:56.254Z" },
+    { url = "https://files.pythonhosted.org/packages/14/8c/32402e3ed1d120e07cc66e936109c8c8b72ecac4933a952b8f9036d848d3/mkl-2026.2.2-py2.py3-none-win_amd64.whl", hash = "sha256:70703b7420be0da05cf7d7dc84f910e2ef9c49479bd850d423389c19b9ac3c58", size = 185223120, upload-time = "2026-11-26T12:09:56.045Z" },
+]
+
+[[package]]
+name = "mkl-devel"
+version = "2026.2.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "mkl" },
+    { name = "mkl-include" },
+    { name = "tbb-devel" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/4f/bb/3b40d09d23f19e5e8faf70af9b4ab21a347634ced344b08b7e3698fcef69/mkl_devel-2026.2.2-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:90996ba02230e67651c2191cb3983fa146f24acc52b535cc1b79163280d418aa", size = 32247, upload-time = "2026-11-26T12:09:00.534Z" },
+    { url = "https://files.pythonhosted.org/packages/7b/87/d82dab1e41f0f4329b53e2596a3283e6b6566e9df50e634df228e86970fb/mkl_devel-2026.2.2-py2.py3-none-win_amd64.whl", hash = "sha256:be255260f8651bdec6043fb92a1c7523b818da29108b61d0273464d81e7a7a38", size = 14437405, upload-time = "2026-11-26T12:10:23.663Z" },
+]
+
+[[package]]
+name = "mkl-include"
+version = "2026.2.2"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a8/db/46192a1428f8430502970f59f650a08e3b0d0732afea1f005a32cd81ac0d/mkl_include-2026.2.2-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:17cc4f5c337b1f2590b6a99b29750418095b2489104a1861fa180bf1aa4d8ac0", size = 1320774, upload-time = "2026-11-26T12:08:38.1Z" },
+    { url = "https://files.pythonhosted.org/packages/4e/9d/98a96d44643c07b010cf86c12a2c11cae8d25f5e5750233f80e56bb65614/mkl_include-2026.2.2-py2.py3-none-win_amd64.whl", hash = "sha256:762afb620d21584d2e74021a22ac84779279a5b40977aae11f3754cc65453448", size = 1328183, upload-time = "2026-11-26T12:10:20.871Z" },
+]
+
+[[package]]
 name = "numpy"
 version = "2.5.5"
 source = { registry = "https://pypi.org/simple" }
@@ -80,12 +140,18 @@ name = "pychrono-from-scratch"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "intel-openmp" },
+    { name = "mkl" },
+    { name = "mkl-devel" },
     { name = "numpy" },
     { name = "six" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "intel-openmp", specifier = ">=2026.1.0" },
+    { name = "mkl", specifier = ">=2026.1.0" },
+    { name = "mkl-devel", specifier = ">=2026.1.0" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "six", specifier = ">=1.17.0" },
 ]
@@ -97,4 +163,49 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/94/e7/b2c673351809dca68a0e064b6af791aa332cf192da575fd474ed7d6f16a2/six-1.17.0.tar.gz", hash = "sha256:ff70335d468e7eb6ec65b95b99d3a2836546063f63acc5171de367e834932a81", size = 34031, upload-time = "2024-12-04T17:35:28.174Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl", hash = "sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274", size = 11050, upload-time = "2024-12-04T17:35:26.475Z" },
+]
+
+[[package]]
+name = "tbb"
+version = "2023.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "tcmlib" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/59/fd/8ca476c7b2513b1e64e08d3f5404c8ed19b34d0213000b5e23b3a91676c2/tbb-2023.2.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:7d80615b6e970f11671fa05b6eaa9483ac864fbfe525ac280271a78b37870b7c", size = 6864088, upload-time = "2026-10-16T12:38:06.333Z" },
+    { url = "https://files.pythonhosted.org/packages/d0/41/2aeac799ab57e81898c8cc24f503fe301e12f19758bb1fe34d522764d3bb/tbb-2023.2.0-py3-none-win_amd64.whl", hash = "sha256:b39121cbdaff350fc61a448766cbb26807c523491d66e364838c9feeb3c6a0eb", size = 430857, upload-time = "2026-10-16T12:34:41.635Z" },
+]
+
+[[package]]
+name = "tbb-devel"
+version = "2023.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "tbb" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1b/8e/b1c0f027f6907c2e4963d7ba853c87ca90781a14389cec8375a0d8a6d55c/tbb_devel-2023.2.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:83d004c948614a3d36c10e19e10f9620eeee927cc68cee29442b94ec609e31d0", size = 7088659, upload-time = "2026-10-16T12:38:17.649Z" },
+    { url = "https://files.pythonhosted.org/packages/91/3e/f6aa800f22976484abe75469d45cb3756d1f786de4b299859c6c587cd792/tbb_devel-2023.2.0-py3-none-win_amd64.whl", hash = "sha256:1655eb481004cadd2dbfdd98e98f43513a73a7f45c42076e6fc0f2abd424a459", size = 7163703, upload-time = "2026-10-16T12:34:51.016Z" },
+]
+
+[[package]]
+name = "tcmlib"
+version = "1.6.0"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a4/95/d2616129c971d989c1f5ec2ea697a6885165570c69d9fa50bfbde8195d26/tcmlib-1.6.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:46c2491988bfd18c4733eeb08aca6a386706a497b92cc51d155f37ddea003c14", size = 2802717, upload-time = "2026-10-16T12:38:19.821Z" },
+    { url = "https://files.pythonhosted.org/packages/d7/a5/996458475dcc65f20ec20c0e3d4bbc175c87750ff9bb703908c373b2497a/tcmlib-1.6.0-py2.py3-none-win_amd64.whl", hash = "sha256:7f65c0a6d56f2b1383b3022e873175f5025db00a5c7d0aaeb019300c25f5d482", size = 371933, upload-time = "2026-10-16T12:34:53.372Z" },
+]
+
+[[package]]
+name = "umf"
+version = "1.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "tcmlib" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e9/98/4df9fdfac2af58f63652936c6f90c4dbf7c237f6aed2c4310c9583e177b0/umf-1.2.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:238d186fdd9e9c0fe1489da95b19b0b79045fe26c4aa98bd0a022a2a3603c195", size = 429931, upload-time = "2026-10-16T12:37:02.109Z" },
+    { url = "https://files.pythonhosted.org/packages/8c/7c/f35fe9eaae40a31cb7eafdc5689c90f3ba267391b79d010b4bac9f832a4b/umf-1.2.0-py2.py3-none-win_amd64.whl", hash = "sha256:8aab76eb1404812e753fe916de45299ed3c460b227558a41df768c31a663c11e", size = 296227, upload-time = "2026-10-16T12:33:40.537Z" },
 ]

@@ -13,16 +13,19 @@ requires-python = ">=3.12"
 dependencies = [
     "numpy>=2.5.5",
     "six>=1.17.0",
+    "mkl>=2026.1.0",
+    "intel-openmp>=2026.1.0"
 ]
 
 [tool.scikit-build]
 minimum-version = "build-system.requires"
 build-dir = "build/{wheel_tag}"
 build.verbose = true
+# cmake.args = [ "--trace-expand" ]
 
 [tool.uv]
 cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.{h,c,hpp,cpp}" }, { file = "CMakeLists.txt" }]
 
 [build-system]
-requires = ["scikit-build-core>=0.12", "swig", "numpy>=2.5.5"]
+requires = ["scikit-build-core>=0.12", "swig", "numpy>=2.5.5", "mkl-devel>=2026.1.0", "intel-openmp>=2026.1.0"]
 build-backend = "scikit_build_core.build"
