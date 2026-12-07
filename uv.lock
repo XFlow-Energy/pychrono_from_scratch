@@ -40,29 +40,6 @@ wheels = [
 ]
 
 [[package]]
-name = "mkl-devel"
-version = "2026.2.2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "mkl" },
-    { name = "mkl-include" },
-    { name = "tbb-devel" },
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/4f/bb/3b40d09d23f19e5e8faf70af9b4ab21a347634ced344b08b7e3698fcef69/mkl_devel-2026.2.2-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:90996ba02230e67651c2191cb3983fa146f24acc52b535cc1b79163280d418aa", size = 32247, upload-time = "2026-11-26T12:09:00.534Z" },
-    { url = "https://files.pythonhosted.org/packages/7b/87/d82dab1e41f0f4329b53e2596a3283e6b6566e9df50e634df228e86970fb/mkl_devel-2026.2.2-py2.py3-none-win_amd64.whl", hash = "sha256:be255260f8651bdec6043fb92a1c7523b818da29108b61d0273464d81e7a7a38", size = 14437405, upload-time = "2026-11-26T12:10:23.663Z" },
-]
-
-[[package]]
-name = "mkl-include"
-version = "2026.2.2"
-source = { registry = "https://pypi.org/simple" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a8/db/46192a1428f8430502970f59f650a08e3b0d0732afea1f005a32cd81ac0d/mkl_include-2026.2.2-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:17cc4f5c337b1f2590b6a99b29750418095b2489104a1861fa180bf1aa4d8ac0", size = 1320774, upload-time = "2026-11-26T12:08:38.1Z" },
-    { url = "https://files.pythonhosted.org/packages/4e/9d/98a96d44643c07b010cf86c12a2c11cae8d25f5e5750233f80e56bb65614/mkl_include-2026.2.2-py2.py3-none-win_amd64.whl", hash = "sha256:762afb620d21584d2e74021a22ac84779279a5b40977aae11f3754cc65453448", size = 1328183, upload-time = "2026-11-26T12:10:20.871Z" },
-]
-
-[[package]]
 name = "numpy"
 version = "2.5.5"
 source = { registry = "https://pypi.org/simple" }
@@ -142,7 +119,6 @@ source = { editable = "." }
 dependencies = [
     { name = "intel-openmp" },
     { name = "mkl" },
-    { name = "mkl-devel" },
     { name = "numpy" },
     { name = "six" },
 ]
@@ -151,7 +127,6 @@ dependencies = [
 requires-dist = [
     { name = "intel-openmp", specifier = ">=2026.1.0" },
     { name = "mkl", specifier = ">=2026.1.0" },
-    { name = "mkl-devel", specifier = ">=2026.1.0" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "six", specifier = ">=1.17.0" },
 ]
@@ -175,18 +150,6 @@ dependencies = [
 wheels = [
     { url = "https://files.pythonhosted.org/packages/59/fd/8ca476c7b2513b1e64e08d3f5404c8ed19b34d0213000b5e23b3a91676c2/tbb-2023.2.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:7d80615b6e970f11671fa05b6eaa9483ac864fbfe525ac280271a78b37870b7c", size = 6864088, upload-time = "2026-10-16T12:38:06.333Z" },
     { url = "https://files.pythonhosted.org/packages/d0/41/2aeac799ab57e81898c8cc24f503fe301e12f19758bb1fe34d522764d3bb/tbb-2023.2.0-py3-none-win_amd64.whl", hash = "sha256:b39121cbdaff350fc61a448766cbb26807c523491d66e364838c9feeb3c6a0eb", size = 430857, upload-time = "2026-10-16T12:34:41.635Z" },
-]
-
-[[package]]
-name = "tbb-devel"
-version = "2023.2.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "tbb" },
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/1b/8e/b1c0f027f6907c2e4963d7ba853c87ca90781a14389cec8375a0d8a6d55c/tbb_devel-2023.2.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:83d004c948614a3d36c10e19e10f9620eeee927cc68cee29442b94ec609e31d0", size = 7088659, upload-time = "2026-10-16T12:38:17.649Z" },
-    { url = "https://files.pythonhosted.org/packages/91/3e/f6aa800f22976484abe75469d45cb3756d1f786de4b299859c6c587cd792/tbb_devel-2023.2.0-py3-none-win_amd64.whl", hash = "sha256:1655eb481004cadd2dbfdd98e98f43513a73a7f45c42076e6fc0f2abd424a459", size = 7163703, upload-time = "2026-10-16T12:34:51.016Z" },
 ]
 
 [[package]]
