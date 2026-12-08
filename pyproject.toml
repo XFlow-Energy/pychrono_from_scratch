@@ -1,5 +1,5 @@
 [project]
-name = "pychrono-from-scratch"
+name = "pychrono"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
@@ -20,7 +20,7 @@ dependencies = [
 [tool.scikit-build]
 minimum-version = "build-system.requires"
 wheel.py-api = "py3"
-wheel.exclude = [ "**/mkl_*.dll", "**/libiomp5md.dll"]
+wheel.exclude = [ "**/mkl_*.dll", "**/libiomp5md.dll", "**/demos" ]
 wheel.packages = [ "pychrono" ]
 #build-dir = "build/{wheel_tag}"
 #build.verbose = true
