@@ -21,15 +21,15 @@ dependencies = [
 minimum-version = "build-system.requires"
 wheel.py-api = "py3"
 wheel.exclude = [ "**/mkl_*.dll", "**/libiomp5md.dll", "**/demos" ]
-wheel.packages = [ "pychrono" ]
-#build-dir = "build/{wheel_tag}"
+wheel.packages = [ "bin/pychrono", "pychrono" ]
+build-dir = "build/{wheel_tag}"
 #build.verbose = true
 
 # old build excluded these and let pip pull them in as dependencies
 # cmake.args = [ "--trace-expand" ]
 
 [tool.uv]
-cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.{h,c,hpp,cpp}" }, { file = "CMakeLists.txt" }]
+cache-keys = [{ file = "pyproject.toml" }, { file = "chrono_patches/*.patch" }, { file = "CMakeLists.txt" }]
 
 [build-system]
 requires = ["scikit-build-core>=0.12", "swig", "numpy>=2.5.5", "mkl-devel>=2026.1.0", "intel-openmp>=2026.1.0"]
