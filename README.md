@@ -6,4 +6,4 @@
 Start-Process -Verb RunAs "git" "config","--system","core.longpaths","true"
 ```
 
-- `uv build` should build the wheel. or at least *a* wheel. Haven't made sure it works yet.
+- `uv sync` and `uv build` should build the wheel. or at least *a* wheel. It'll be the .whl file in `dist/`. Haven't made sure it works yet.

@@ -19,8 +19,13 @@ dependencies = [
 
 [tool.scikit-build]
 minimum-version = "build-system.requires"
-build-dir = "build/{wheel_tag}"
-build.verbose = true
+wheel.py-api = "py3"
+wheel.exclude = [ "**/mkl_*.dll", "**/libiomp5md.dll"]
+wheel.packages = [ "pychrono" ]
+#build-dir = "build/{wheel_tag}"
+#build.verbose = true
+
+# old build excluded these and let pip pull them in as dependencies
 # cmake.args = [ "--trace-expand" ]
 
 [tool.uv]

@@ -1,0 +1,34 @@
+diff --git a/src/chrono/fea/ChBeamSectionTaperedTimoshenko.cpp b/src/chrono/fea/ChBeamSectionTaperedTimoshenko.cpp
+index 2a62b80..ac202f4 100644
+--- a/src/chrono/fea/ChBeamSectionTaperedTimoshenko.cpp
++++ b/src/chrono/fea/ChBeamSectionTaperedTimoshenko.cpp
+@@ -202,12 +202,28 @@ void ChBeamSectionTimoshenkoAdvancedGeneric::GetMainInertiasInMassReference(doub
+ auto GetAverageValue = [](const double mv1, const double mv2) { return (mv1 + mv2) / 2.0; };
+ 
+ // For more information, please refer to ANSYS theory document in the chapters of tapered beam element.
++//
++// NOTE the std::copysign: this average is also applied to the SIGNED first mass
++// moments Qy/Qz/Qmy/Qmz (see the "may be negative" call sites below), and
++// std::sqrt(mv1*mv2) always returns the POSITIVE root. The opposite-sign guard
++// above does not fire when BOTH inputs are negative, so a uniform section with a
++// negative first moment averaged to (q + |q| + q)/3 = q/3 -- attenuating it by
++// exactly 3x. That silently scaled every cross-node translation-torsion coupling
++// term in the consistent mass matrix (rKy/rKz, and likewise rGy/rGz, rIy/rIz,
++// rPy/rPz) by 1/3 for negative offsets, breaking rigid-body momentum
++// conservation by 20 %: the exact 3/20 Hermite-times-linear coefficient became
++// 1/20, while the same-node 7/20 term stayed correct because it reads the raw
++// per-section Qy1/Qy2 rather than this average.
++//
++// copysign restores the sign of the geometric mean from mv1. For the
++// POSITIVE-DEFINITE quantities this lambda is also used on (EA, GJ) the change
++// is a bitwise no-op, since copysign(sqrt(x), non-negative) == sqrt(x).
+ auto GetAverageValue3 = [](const double mv1, const double mv2) {
+     if (mv1 * mv2 < 0.) {
+         // std::cerr << "WARNING: negative value, error!" << std::endl;
+         return GetAverageValue(mv1, mv2);
+     }
+-    return (mv1 + std::sqrt(mv1 * mv2) + mv2) * CH_1_3;
++    return (mv1 + std::copysign(std::sqrt(mv1 * mv2), mv1) + mv2) * CH_1_3;
+ };
+ // For more information, please refer to ANSYS theory document in the chapters of tapered beam element.
+ auto GetAverageValue5 = [](const double mv1, const double mv2) {

@@ -1,0 +1,212 @@
+diff --git a/src/chrono_swig/chrono_python/CMakeLists.txt b/src/chrono_swig/chrono_python/CMakeLists.txt
+index 173b549..fe54783 100644
+--- a/src/chrono_swig/chrono_python/CMakeLists.txt
++++ b/src/chrono_swig/chrono_python/CMakeLists.txt
+@@ -1279,3 +1279,49 @@ if(MULTI_CONFIG)
+   message(STATUS "Above, \$<CONFIG> represents the current build configuration (Release, Debug, RelWithDebInfo, MinSizeRel)")
+ endif()
+ message(STATUS "")
++
++#-----------------------------------------------------------------------------
++# MODULE for the modal python wrapper (XFlow frame_chrono addition).
++#-----------------------------------------------------------------------------
++if(CH_ENABLE_MODULE_MODAL)
++  message(STATUS "Add python MODAL module")
++  set(CHPY_MODAL modal)
++  set(CHPY_MODAL_MODULE_FILE ChModuleModal_python.i)
++  if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
++    set_source_files_properties(${CHPY_MODAL_MODULE_FILE} PROPERTIES COMPILE_FLAGS "-D_WIN32")
++  endif()
++  set_source_files_properties(${CHPY_MODAL_MODULE_FILE} PROPERTIES CPLUSPLUS ON)
++  if(MSVC)
++    set_source_files_properties(${CHPY_MODAL_MODULE_FILE} PROPERTIES COMPILE_OPTIONS ${CHRONO_SWIG_FLAGS})
++  endif()
++
++  swig_add_library(${CHPY_MODAL} LANGUAGE python SOURCES ${CHPY_MODAL_MODULE_FILE})
++  target_link_libraries(${CHPY_MODAL} PRIVATE Python3::Python Chrono_core Chrono_modal)
++
++  if (Python3_NumPy_FOUND)
++    target_compile_definitions(${CHPY_MODAL} PRIVATE CHRONO_PYTHON_NUMPY)
++    target_include_directories(${CHPY_MODAL} PRIVATE ${Python3_NumPy_INCLUDE_DIRS})
++    target_link_libraries(${CHPY_MODAL} PRIVATE Python3::NumPy)
++  endif()
++
++  if(MSVC)
++    target_compile_options(${CHPY_MODAL} PRIVATE "/wd4189" "/wd4275" "/wd4456" "/wd4702" "/wd4706" "/bigobj")
++  endif()
++  if(APPLE)
++    target_link_options(${CHPY_MODAL} PRIVATE -flat_namespace -undefined dynamic_lookup)
++  endif()
++
++  set_target_properties(${CHPY_MODAL} PROPERTIES
++                        PROJECT_LABEL "Chrono_python_modal"
++                        LIBRARY_OUTPUT_DIRECTORY "${CHPY_LIBRARY_OUTPUT_DIRECTORY}"
++                        SWIG_USE_TARGET_INCLUDE_DIRECTORIES TRUE
++                        )
++  add_dependencies(${CHPY_MODAL} Chrono_core Chrono_modal)
++  set(CHPY_MODAL_PY_FILE "${CMAKE_SWIG_OUTDIR}/${CHPY_MODAL}.py")
++  add_custom_command(TARGET ${CHPY_MODAL} POST_BUILD
++                     COMMAND ${CMAKE_COMMAND} -E copy ${CHPY_MODAL_PY_FILE} ${CHPY_LIBRARY_OUTPUT_DIRECTORY})
++  install(TARGETS ${CHPY_MODAL} RUNTIME DESTINATION "${CH_INSTALL_PYTHON}/pychrono"
++          LIBRARY DESTINATION "${CH_INSTALL_PYTHON}/pychrono" ARCHIVE DESTINATION "${CH_INSTALL_PYTHON}/pychrono")
++  install(FILES "${CHPY_MODAL_PY_FILE}" DESTINATION "${CH_INSTALL_PYTHON}/pychrono")
++endif()
++
+diff --git a/src/chrono_swig/chrono_python/ChModuleModal_python.i b/src/chrono_swig/chrono_python/ChModuleModal_python.i
+new file mode 100644
+index 0000000..380294d
+--- /dev/null
++++ b/src/chrono_swig/chrono_python/ChModuleModal_python.i
+@@ -0,0 +1,16 @@
++#pragma SWIG nowarn=302
++#pragma SWIG nowarn=401
++
++// ============================================================================
++// SWIG Python module declaration for the Chrono MODAL module.
++//
++// Authored by the XFlow frame_chrono workstream (NOT upstream) — upstream
++// ProjectChrono ships no Python binding for the modal module. Applied as a
++// build-time patch against the pinned Chrono 10.0.0; intended to be upstreamed.
++// Mirrors the thin-shim pattern of ChModulePardisoMkl_python.i.
++// ============================================================================
++
++%module(directors="1", threads="1") modal
++%feature("nothreadallow");
++
++%include "chrono_swig/interface/modal/ChModuleModal.i"
+diff --git a/src/chrono_swig/interface/modal/ChModuleModal.i b/src/chrono_swig/interface/modal/ChModuleModal.i
+new file mode 100644
+index 0000000..b600f4d
+--- /dev/null
++++ b/src/chrono_swig/interface/modal/ChModuleModal.i
+@@ -0,0 +1,130 @@
++//////////////////////////////////////////////////
++//
++//   ChModuleModal.i
++//
++//   SWIG configuration file for the Chrono MODAL module Python wrapper.
++//   Exposes: the generalized eigensolvers (Krylov-Schur / Lanczos), the
++//   undamped modal solver, and ChModalAssembly.
++//
++//   Authored by the XFlow frame_chrono workstream (upstream ships no modal
++//   Python binding). Modeled on ChModulePardisoMkl.i + ChModuleFea.i.
++//
++///////////////////////////////////////////////////
++
++// Define the module to be used in Python when typing 'import pychrono.modal'
++%module(directors="1") modal
++
++%feature("autodoc", "1");
++
++// Turn on exception handling to intercept C++ exceptions
++%include "exception.i"
++%exception {
++  try {
++    $action
++  } catch (const std::exception& e) {
++    SWIG_exception(SWIG_RuntimeError, e.what());
++  }
++}
++
++// For optional casting of polymorphic objects:
++%include "../chrono_cast.i"
++// For supporting shared pointers:
++%include <std_shared_ptr.i>
++
++// Include C++ headers this way...
++%{
++#include <cstddef>
++#include "chrono/physics/ChSystem.h"
++#include "chrono/physics/ChAssembly.h"
++#include "chrono/fea/ChMesh.h"
++
++#include "chrono_modal/ChApiModal.h"
++#include "chrono_modal/ChGeneralizedEigenvalueSolver.h"
++#include "chrono_modal/ChSymGenEigenvalueSolver.h"
++#include "chrono_modal/ChModalSolver.h"
++#include "chrono_modal/ChModalSolverUndamped.h"
++#include "chrono_modal/ChModalAssembly.h"
++
++using namespace chrono;
++using namespace chrono::modal;
++%}
++
++// Undefine ChApi* otherwise SWIG gives a syntax error
++#define ChApiModal
++#define ChApi
++#define ChApiFea
++#define CH_DEPRECATED(msg)
++#define EIGEN_MAKE_ALIGNED_OPERATOR_NEW
++
++%include "std_string.i"
++%include "std_vector.i"
++%include "typemaps.i"
++%include "cpointer.i"
++%pointer_class(int,int_ptr);
++%pointer_class(double,double_ptr);
++
++//
++// A- ENABLE SHARED POINTERS
++//
++// The free swap(ChModalAssembly&, ChModalAssembly&) is declared but not
++// exported from Chrono_modal; SWIG would wrap it into an unresolved symbol.
++%ignore chrono::modal::swap;
++
++%shared_ptr(chrono::modal::ChModalAssembly)
++
++//
++// B- IMPORT the base classes from core (+ fea for ChMesh).
++//    Importing core/ChMatrix.i is what brings the Eigen<->numpy typemaps that
++//    the solvers' ChVectorDynamic/ChMatrixDynamic out-parameters need (SWIG
++//    typemaps are per-module, so they must be re-imported here).
++//
++%import(module = "pychrono.core") "chrono_swig/interface/core/ChClassFactory.i"
++%import(module = "pychrono.core") "chrono_swig/interface/core/ChObject.i"
++%import(module = "pychrono.core") "chrono_swig/interface/core/ChVector3.i"
++%import(module = "pychrono.core") "chrono_swig/interface/core/ChMatrix.i"
++%import(module = "pychrono.core") "chrono_swig/interface/core/ChPhysicsItem.i"
++%import(module = "pychrono.core") "chrono_swig/interface/core/ChTimestepper.i"
++%import(module = "pychrono.core") "chrono_swig/interface/core/ChAssembly.i"
++%import(module = "pychrono.core") "chrono_swig/interface/core/ChSystem.i"
++%import(module = "pychrono.fea")  "../../../chrono/fea/ChMesh.h"
++
++//
++// C- INCLUDE the modal headers (base template first, then derived).
++//
++// The generalized eigensolver base is a template on ScalarType; instantiate the
++// double specialization the symmetric solvers derive from.
++// The generalized eigensolver base template is declared MINIMALLY here rather
++// than %include-d: its real header uses a lambda default-argument (in the static
++// SortRitzPairs) that SWIG 4.4.1 cannot parse. We only need the base TYPE so the
++// derived symmetric solvers resolve; only the simple public data members are
++// exposed.
++namespace chrono { namespace modal {
++template <typename ScalarT>
++class ChGeneralizedEigenvalueSolver {
++  public:
++    typedef ScalarT ScalarType;
++    ChGeneralizedEigenvalueSolver();
++    virtual ~ChGeneralizedEigenvalueSolver();
++    double tolerance;
++    int max_iterations;
++    bool verbose;
++};
++}}
++%template(ChGeneralizedEigenvalueSolverd) chrono::modal::ChGeneralizedEigenvalueSolver<double>;
++
++%include "../../../chrono_modal/ChSymGenEigenvalueSolver.h"
++
++%include "../../../chrono_modal/ChModalSolver.h"
++
++// ChModalSolverUndamped is a template on the eigensolver type; instantiate the
++// Krylov-Schur specialization (the one frame_chrono uses).
++%include "../../../chrono_modal/ChModalSolverUndamped.h"
++%template(ChModalSolverUndampedKrylovSchur)
++    chrono::modal::ChModalSolverUndamped<chrono::modal::ChSymGenEigenvalueSolverKrylovSchur>;
++
++%include "../../../chrono_modal/ChModalAssembly.h"
++
++//
++// D- CASTING OF SHARED POINTERS
++//
++// (no cross-namespace downcast needed for the modal solve path)

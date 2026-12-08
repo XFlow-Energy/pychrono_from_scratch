@@ -1,0 +1,34 @@
+diff --git a/src/chrono_swig/interface/fea/ChModuleFea.i b/src/chrono_swig/interface/fea/ChModuleFea.i
+index 90b4b4a..c5eafb0 100644
+--- a/src/chrono_swig/interface/fea/ChModuleFea.i
++++ b/src/chrono_swig/interface/fea/ChModuleFea.i
+@@ -413,6 +413,20 @@ using namespace chrono::fea;
+ // TODO: if eigen::ref can be wrapped, unignore these
+ %ignore chrono::fea::ChElementBase::ComputeKRMmatricesGlobal;
+ %ignore chrono::fea::ChElementBase::ComputeMmatrixGlobal;
++
++// The Eigen::Ref out-parameter the TODO above refers to, wrapped for Python as a
++// ChMatrixDynamicd by reference (a type SWIG already handles across modules).
++// Gives Python the element's GLOBAL, corotated H = Kfactor*K + Rfactor*R +
++// Mfactor*M -- the same matrices the timestepper assembles, so a modal damping
++// projection reads Chrono's own K/R/M instead of re-deriving them.
++%extend chrono::fea::ChElementBase {
++    void GetKRMmatricesGlobal(chrono::ChMatrixDynamic<double>& H,
++                              double Kfactor, double Rfactor, double Mfactor) {
++        int n = $self->GetNumCoordsPosLevel();
++        H.setZero(n, n);
++        $self->ComputeKRMmatricesGlobal(H, Kfactor, Rfactor, Mfactor);
++    }
++}
+ %include "../../../chrono/fea/ChElementBase.h"
+ 
+ %include "../../../chrono/fea/ChElementGeneric.h"
+@@ -433,6 +447,8 @@ using namespace chrono::fea;
+ %include "../../../chrono/fea/ChElementBeamANCF_3243.h"
+ %include "../../../chrono/fea/ChElementBeamANCF_3333.h"
+ %include "../../../chrono/fea/ChElementBeamIGA.h"
++%include "../../../chrono/fea/ChElementBeamTaperedTimoshenko.h"
++%include "../../../chrono/fea/ChElementBeamTaperedTimoshenkoFPM.h"
+ %include "../../../chrono/fea/ChContinuumPoisson3D.h"
+ %include "../../../chrono/fea/ChContinuumElectrostatics.h"
+ %include "../../../chrono/fea/ChContinuumThermal.h"
