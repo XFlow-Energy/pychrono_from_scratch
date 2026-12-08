@@ -8,13 +8,17 @@ find_package(SWIG COMPONENTS python REQUIRED)
 
 include(UseSWIG)
 
-set(chrono_patch git apply ${CMAKE_CURRENT_SOURCE_DIR}/chrono_patches/*.patch)
+# cmake lists are semicolon separated but git apply is going to want it with spaces
+file(GLOB patch_list ${CMAKE_CURRENT_LIST_DIR}/chrono_patches/*.patch)
+set(patch_chrono git apply ${patch_list})
+
+message(STATUS "patch command ${patch_chrono}")
 
 FetchContent_Declare(
   chrono
   GIT_REPOSITORY https://github.com/xflow-grace/chrono.git
   GIT_TAG 6f0270b899b743e76068d88731b5f76a006394b4 # 9faf13dd8f1128dd75ed233a9627027b0422c3f7  # version 10.0.0        
-  PATCH_COMMAND ${chrono_patch}
+  PATCH_COMMAND ${patch_chrono} 
   #UPDATE_DISCONNECTED 1
 )
 
