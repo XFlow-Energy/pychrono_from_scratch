@@ -60,10 +60,12 @@ cmake_path(APPEND spectra_SOURCE_DIR include OUTPUT_VARIABLE spectra_INCLUDE_DIR
 
 message(STATUS "spectra path: ${spectra_INCLUDE_DIR}")
 message(STATUS "prefix path: ${CMAKE_PREFIX_PATH}")
+set(CH_INSTALL_PYTHON ${SKBUILD_PLATLIB_DIR})
+message(STATUS "CH_INSTALL_PYTHON: ${CH_INSTALL_PYTHON}")
+
 
 # OVERRIDE_FIND_PACKAGE should let chrono download its dependencies when it calls find_package for eigen
 FetchContent_MakeAvailable(chrono)
 
-#message("Chrono targets: ${CHRONO_TARGETS}")
-#install(targets "${CHRONO_TARGETS}" DESTINATION ${SKBUILD_PROJECT_NAME})
+#install(targets ${CHRONO_TARGETS} DESTINATION ${SKBUILD_PROJECT_NAME})
 
