@@ -19,11 +19,10 @@ dependencies = [
 
 [tool.scikit-build]
 minimum-version = "build-system.requires"
-wheel.py-api = "py3"
-wheel.packages = [ "bin/pychrono", "pychrono" ]
+#wheel.py-api = "py3"
+#wheel.packages = [ "pychrono" ]
 build-dir = "build/{wheel_tag}"
-# editable.rebuild-dir = "rebuild/{wheel_tag}"
-wheel.exclude = [ "**/mkl_*.dll", "**/libiomp5md.dll", "**/demos/**", "cmake", "data", "importer_blender", "include", "share", "template_project" ]
+#wheel.exclude = [ "**/mkl_*.dll", "**/libiomp5md.dll", "**/demos/**", "cmake", "data", "importer_blender", "include", "share", "template_project" ]
 # try just "bin" if the dll glob doesn't work
 #wheel.force-include = { 'bin/pychrono' = 'pychrono', 'bin/*.dll' = 'pychrono.libs' }
 #build.verbose = true

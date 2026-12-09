@@ -60,9 +60,18 @@ cmake_path(APPEND spectra_SOURCE_DIR include OUTPUT_VARIABLE spectra_INCLUDE_DIR
 
 message(STATUS "spectra path: ${spectra_INCLUDE_DIR}")
 message(STATUS "prefix path: ${CMAKE_PREFIX_PATH}")
-set(CH_INSTALL_PYTHON ${SKBUILD_PLATLIB_DIR})
-message(STATUS "CH_INSTALL_PYTHON: ${CH_INSTALL_PYTHON}")
+#set(CH_INSTALL_PYTHON ${SKBUILD_PLATLIB_DIR})
+#set(CH_INSTALL_PYTHON ${SKBUILD_PLATLIB_DIR} CACHE INTERNAL "" FORCE)
+#message(STATUS "CH_INSTALL_PYTHON: ${CH_INSTALL_PYTHON}")
+set(DBG_SCRIPT ON CACHE INTERNAL "" FORCE)
+set(CH_CONDA_INSTALL ON)
+set(CH_INSTALL_PYTHON_PACKAGE ${SKBUILD_PLATLIB_DIR})
+set(CH_PYCHRONO_DATA_PATH "bin") # pychrono_data_path is relative. i think this is for it to find the dlls?
+#set(CHPY_LIBRARY_OUTPUT_DIRECTORY ${SKBUILD_DATA_DIR})
+message(STATUS "CH_INSTALL_PYTHON_PACKAGE: ${CH_INSTALL_PYTHON_PACKAGE}")
+message(STATUS "CH_PYCHRONO_DATA_PATH: ${CH_PYCHRONO_DATA_PATH}")
 
+# put chrono_core in pychrono.libs
 
 # OVERRIDE_FIND_PACKAGE should let chrono download its dependencies when it calls find_package for eigen
 FetchContent_MakeAvailable(chrono)
