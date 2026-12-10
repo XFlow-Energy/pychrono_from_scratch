@@ -7,3 +7,7 @@ Start-Process -Verb RunAs "git" "config","--system","core.longpaths","true"
 ```
 
 - `uv sync` and `uv build` should build the wheel. or at least *a* wheel. It'll be the .whl file in `dist/`. Haven't made sure it works yet.
+
+## Release wheel
+
+The wheel the turbine design kit installs is built by `release/build_wheel.sh` and published as a GitHub Release asset; see [`release/README.md`](release/README.md).
