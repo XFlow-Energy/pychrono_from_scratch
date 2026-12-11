@@ -6,4 +6,6 @@
 Start-Process -Verb RunAs "git" "config","--system","core.longpaths","true"
 ```
 
-- `uv sync` and `uv build` should build the wheel. or at least *a* wheel. It'll be the .whl file in `dist/`. Haven't made sure it works yet.
+- `uvx cibuildwheel` will build the correct wheel and leave it in `wheelhouse`. `uv sync` and `uv build` will build wheels but not good ones.
+- you can build in the Visual Studio developer command prompt with `$env:CMAKE_GENERATOR = "Ninja"` for a slightly faster Ninja build, but you don't have to.
+- i got close with this and never got it working. alas

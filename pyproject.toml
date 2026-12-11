@@ -1,6 +1,6 @@
 [project]
 name = "pychrono"
-version = "0.1.0"
+version = "10.0.0"
 description = "Add your description here"
 readme = "README.md"
 authors = [
@@ -11,7 +11,7 @@ requires-python = ">=3.12"
 # may also need numpy and such up here, we'll see
 # pychrono claims it needs six in its documentation
 dependencies = [
-    #"numpy>=2.5.5",
+    "numpy>=2.5.5",
     #"six>=1.17.0",
     "mkl>=2026.1.0",
     "intel-openmp>=2026.1.0"
@@ -19,20 +19,27 @@ dependencies = [
 
 [tool.scikit-build]
 minimum-version = "build-system.requires"
-#wheel.py-api = "py3"
-#wheel.packages = [ "pychrono" ]
-build-dir = "build/{wheel_tag}"
-#wheel.exclude = [ "**/mkl_*.dll", "**/libiomp5md.dll", "**/demos/**", "cmake", "data", "importer_blender", "include", "share", "template_project" ]
-# try just "bin" if the dll glob doesn't work
-#wheel.force-include = { 'bin/pychrono' = 'pychrono', 'bin/*.dll' = 'pychrono.libs' }
-#build.verbose = true
+#wheel.py-api = "cp12"
+wheel.packages = [ "pychrono" ]
+build-dir = "build"
+wheel.exclude = [ "**/mkl_*.dll", "**/libiomp5md.dll", "**/demos/**", "cmake", "data", "importer_blender", "include", "share", "template_project", "lib", "bin" ]
 
-# old build excluded these and let pip pull them in as dependencies
-# cmake.args = [ "--trace-expand" ]
+# needed to build with ninja until microsoft fixes their segfaulting cmake 4.3.1
+# bumping the version makes scikit-build download a good copy instead of using the bad windows one
+cmake.version = ">=4.5"
 
 [tool.uv]
 cache-keys = [{ file = "pyproject.toml" }, { file = "chrono_patches/*.patch" }, { file = "CMakeLists.txt" }]
 
 [build-system]
-requires = ["scikit-build-core>=0.12", "swig", "numpy>=2.5.5", "mkl-devel>=2026.1.0", "intel-openmp>=2026.1.0"]
+requires = ["scikit-build-core>=1.1.2", "swig", "numpy>=2.5.5", "mkl-devel>=2026.1.0", "intel-openmp>=2026.1.0"]
 build-backend = "scikit_build_core.build"
+
+[tool.cibuildwheel]
+build-frontend = "build[uv]"
+build = "cp312-win_amd64"
+skip = "*linux*"
+repair-wheel-command = [
+    # 'delvewheel replace-needed -change chrono_core.dll Chrono_core.dll -v {wheel}',
+    'delvewheel repair --add-path "{package}\build\_deps\chrono-build\bin;{package}\build\_deps\chrono-build\bin\Release" --include "vcruntime140.dll;vcruntime140_1.dll" --exclude "mkl_*.dll;libiomp5md.dll" -w {dest_dir} -v {wheel}'
+]

@@ -8,8 +8,12 @@ find_package(SWIG COMPONENTS python REQUIRED)
 
 include(UseSWIG)
 
-# cmake lists are semicolon separated but git apply is going to want it with spaces
 file(GLOB patch_list ${CMAKE_CURRENT_LIST_DIR}/chrono_patches/*.patch)
+list(LENGTH patch_list patch_count)
+
+if(NOT patch_count)
+  message(FATAL_ERROR "You should have at least one chrono patch!")
+endif()
 set(patch_chrono git apply ${patch_list})
 
 message(STATUS "patch command ${patch_chrono}")
