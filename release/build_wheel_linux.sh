@@ -4,7 +4,8 @@
 #   bash release/build_wheel_linux.sh [WORKDIR]
 #
 # The Linux twin of build_wheel.sh: same pinned sources and patches, PardisoMKL
-# off (the kit solves with Chrono's own ChSolverSparseLU), gcc from the system,
+# off (the kit solves with Chrono's own ChSolverSparseLU), CH_USE_SIMD off (no
+# -march=native: the wheel runs on any processor of its kind), gcc from the system,
 # auditwheel in place of delvewheel. CONFIGURE_ONLY=1 stops before compiling.
 # Needs: bash, curl, tar, sha256sum, git, gcc/g++, uv.
 set -euo pipefail
@@ -43,6 +44,12 @@ fetch() {  # name url sha256 -> $WORK/src/<name>
     fi
 }
 
+# Trim the work folder from every source path the compiler records, so no build
+# machine's folder is inside the wheel (the Linux twin of the Windows build's
+# /d1trimfile). CMake reads these into CMAKE_CXX_FLAGS / CMAKE_C_FLAGS.
+export CXXFLAGS="-ffile-prefix-map=$WORK/= ${CXXFLAGS:-}"
+export CFLAGS="-ffile-prefix-map=$WORK/= ${CFLAGS:-}"
+
 step "build venv (uv, CPython 3.12)"
 VENV="$WORK/venv"
 [ -x "$VENV/bin/python" ] || env -u VIRTUAL_ENV -u CONDA_PREFIX uv venv -q --python 3.12 "$VENV"
@@ -79,6 +86,7 @@ if [ ! -f "$BLD/build.ninja" ]; then
         -DCMAKE_BUILD_TYPE=Release \
         -DCH_ENABLE_MODULE_PYTHON=ON \
         -DCH_ENABLE_MODULE_MODAL=ON \
+        -DCH_USE_SIMD=OFF \
         -DCH_ENABLE_MODULE_PARDISO_MKL=OFF \
         -DCH_ENABLE_MODULE_MUMPS=OFF \
         -DCH_ENABLE_MODULE_IRRLICHT=OFF \
@@ -107,12 +115,16 @@ STAGE="$WORK/stage"
 rm -rf "${STAGE:?}"; mkdir -p "$STAGE/pychrono"
 cp "$PKG"/_*.so "$PKG"/*.py "$STAGE/pychrono/"
 cp "$HERE/wheel_stage_linux/pychrono__init__.py" "$STAGE/pychrono/__init__.py"
-cp "$HERE/wheel_stage_linux/pyproject.toml" "$HERE/wheel_stage_linux/setup.py" "$STAGE/"
+cp "$HERE/wheel_stage_linux/pyproject.toml" "$HERE/wheel_stage/setup.py" "$STAGE/"
 mkdir -p "$STAGE/licenses"
 cp "$WORK/src/chrono/LICENSE" "$STAGE/licenses/Chrono-LICENSE"
 for f in "$WORK"/src/eigen/COPYING.*; do cp "$f" "$STAGE/licenses/Eigen-$(basename "$f")"; done
 cp "$WORK/src/spectra/LICENSE" "$STAGE/licenses/Spectra-LICENSE"
-cp "$HERE/THIRD_PARTY.md" "$STAGE/licenses/THIRD_PARTY.md"
+cp "$HERE/THIRD_PARTY_linux.md" "$STAGE/licenses/THIRD_PARTY_linux.md"
+# libgomp is bundled by auditwheel below; its licence (GPL-3 with the GCC
+# Runtime Library Exception) travels with it, from the Debian package.
+cp /usr/share/doc/libgomp1/copyright "$STAGE/licenses/libgomp-copyright"
+cp /usr/share/common-licenses/GPL-3 "$STAGE/licenses/GPL-3"
 (cd "$STAGE" && "$PY" -m build --wheel --no-isolation -C--build-option=--build-number=$BUILD_NUMBER >/dev/null)
 RAW="$(ls "$STAGE"/dist/*.whl)"
 # Bundle the Chrono shared libraries (and libgomp) into the wheel.

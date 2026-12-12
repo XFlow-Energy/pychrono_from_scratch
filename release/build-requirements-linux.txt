@@ -4,8 +4,8 @@ swig==4.4.1
 cmake==4.5.1
 ninja==1.13.2
 numpy==2.5.1
-auditwheel
-patchelf
+auditwheel==6.8.2
+patchelf==0.19.3.0
 build==1.6.1
 wheel==0.45.1
 setuptools==83.0.0
