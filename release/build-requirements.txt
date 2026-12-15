@@ -1,0 +1,16 @@
+# Python-side build tools for build_wheel.sh, installed into a fresh uv venv
+# (uv venv --python 3.12). Pinned: these are what the committed wheel's rebuild
+# was verified with. The C++ compiler (MSVC, Visual Studio 2022 Build Tools with
+# "Desktop development with C++") is the one tool pip cannot provide.
+swig==4.4.1
+cmake==4.5.1
+ninja==1.13.2
+numpy==2.5.1
+mkl-devel==2026.1.0
+mkl-include==2026.1.0
+mkl==2026.1.0
+intel-openmp==2026.1.0
+delvewheel==1.13.0
+build==1.6.1
+wheel==0.45.1
+setuptools==83.0.0
