@@ -76,29 +76,17 @@ index 0000000..380294d
 +%include "chrono_swig/interface/modal/ChModuleModal.i"
 diff --git a/src/chrono_swig/interface/modal/ChModuleModal.i b/src/chrono_swig/interface/modal/ChModuleModal.i
 new file mode 100644
-index 0000000..b600f4d
 --- /dev/null
 +++ b/src/chrono_swig/interface/modal/ChModuleModal.i
-@@ -0,0 +1,130 @@
-+//////////////////////////////////////////////////
-+//
-+//   ChModuleModal.i
-+//
-+//   SWIG configuration file for the Chrono MODAL module Python wrapper.
-+//   Exposes: the generalized eigensolvers (Krylov-Schur / Lanczos), the
-+//   undamped modal solver, and ChModalAssembly.
-+//
-+//   Authored by the XFlow frame_chrono workstream (upstream ships no modal
-+//   Python binding). Modeled on ChModulePardisoMkl.i + ChModuleFea.i.
-+//
-+///////////////////////////////////////////////////
+@@ -0,0 +1,137 @@
++// SWIG configuration file for the Chrono modal analysis Python wrapper (Chrono 11.0.0-beta.3).
++// Exposes the undamped modal analysis with Chrono's two eigensolvers, and ChCmsAssembly.
++// Upstream ships no Python binding for these. TRIAL binding.
 +
-+// Define the module to be used in Python when typing 'import pychrono.modal'
 +%module(directors="1") modal
 +
 +%feature("autodoc", "1");
 +
-+// Turn on exception handling to intercept C++ exceptions
 +%include "exception.i"
 +%exception {
 +  try {
@@ -108,30 +96,27 @@ index 0000000..b600f4d
 +  }
 +}
 +
-+// For optional casting of polymorphic objects:
 +%include "../chrono_cast.i"
-+// For supporting shared pointers:
 +%include <std_shared_ptr.i>
 +
-+// Include C++ headers this way...
 +%{
 +#include <cstddef>
 +#include "chrono/physics/ChSystem.h"
 +#include "chrono/physics/ChAssembly.h"
++#include "chrono/physics/ChModalAnalysis.h"
++#include "chrono/physics/ChModalAnalysisUndamped.h"
++#include "chrono/solver/ChGeneralizedEigenSolverBase.h"
++#include "chrono/solver/ChGeneralizedEigenSolver.h"
++#include "chrono/solver/ChGeneralizedEigenSolverSym.h"
 +#include "chrono/fea/ChMesh.h"
 +
 +#include "chrono_modal/ChApiModal.h"
-+#include "chrono_modal/ChGeneralizedEigenvalueSolver.h"
-+#include "chrono_modal/ChSymGenEigenvalueSolver.h"
-+#include "chrono_modal/ChModalSolver.h"
-+#include "chrono_modal/ChModalSolverUndamped.h"
-+#include "chrono_modal/ChModalAssembly.h"
++#include "chrono_modal/ChCmsAssembly.h"
 +
 +using namespace chrono;
 +using namespace chrono::modal;
 +%}
 +
-+// Undefine ChApi* otherwise SWIG gives a syntax error
 +#define ChApiModal
 +#define ChApi
 +#define ChApiFea
@@ -145,21 +130,11 @@ index 0000000..b600f4d
 +%pointer_class(int,int_ptr);
 +%pointer_class(double,double_ptr);
 +
-+//
-+// A- ENABLE SHARED POINTERS
-+//
-+// The free swap(ChModalAssembly&, ChModalAssembly&) is declared but not
-+// exported from Chrono_modal; SWIG would wrap it into an unresolved symbol.
 +%ignore chrono::modal::swap;
 +
-+%shared_ptr(chrono::modal::ChModalAssembly)
++%shared_ptr(chrono::modal::ChCmsAssembly)
 +
-+//
-+// B- IMPORT the base classes from core (+ fea for ChMesh).
-+//    Importing core/ChMatrix.i is what brings the Eigen<->numpy typemaps that
-+//    the solvers' ChVectorDynamic/ChMatrixDynamic out-parameters need (SWIG
-+//    typemaps are per-module, so they must be re-imported here).
-+//
++// Importing core/ChMatrix.i brings the Eigen<->numpy typemaps of the out-parameters.
 +%import(module = "pychrono.core") "chrono_swig/interface/core/ChClassFactory.i"
 +%import(module = "pychrono.core") "chrono_swig/interface/core/ChObject.i"
 +%import(module = "pychrono.core") "chrono_swig/interface/core/ChVector3.i"
@@ -170,43 +145,74 @@ index 0000000..b600f4d
 +%import(module = "pychrono.core") "chrono_swig/interface/core/ChSystem.i"
 +%import(module = "pychrono.fea")  "../../../chrono/fea/ChMesh.h"
 +
-+//
-+// C- INCLUDE the modal headers (base template first, then derived).
-+//
-+// The generalized eigensolver base is a template on ScalarType; instantiate the
-+// double specialization the symmetric solvers derive from.
-+// The generalized eigensolver base template is declared MINIMALLY here rather
-+// than %include-d: its real header uses a lambda default-argument (in the static
-+// SortRitzPairs) that SWIG 4.4.1 cannot parse. We only need the base TYPE so the
-+// derived symmetric solvers resolve; only the simple public data members are
-+// exposed.
-+namespace chrono { namespace modal {
++// Declared minimally: SWIG cannot parse the real header.
++namespace chrono {
 +template <typename ScalarT>
-+class ChGeneralizedEigenvalueSolver {
++class ChGeneralizedEigenSolverBase {
 +  public:
 +    typedef ScalarT ScalarType;
-+    ChGeneralizedEigenvalueSolver();
-+    virtual ~ChGeneralizedEigenvalueSolver();
-+    double tolerance;
-+    int max_iterations;
-+    bool verbose;
++    virtual ~ChGeneralizedEigenSolverBase();
++    void SetTolerance(double tolerance);
++    double GetTolerance() const;
++    void SetMaxIterations(int max_iterations);
++    int GetMaxIterations() const;
++    void SetVerbose(bool verbose);
++    bool IsVerbose() const;
 +};
-+}}
-+%template(ChGeneralizedEigenvalueSolverd) chrono::modal::ChGeneralizedEigenvalueSolver<double>;
++}
++%template(ChGeneralizedEigenSolverBased) chrono::ChGeneralizedEigenSolverBase<double>;
 +
-+%include "../../../chrono_modal/ChSymGenEigenvalueSolver.h"
++%include "../../../chrono/solver/ChGeneralizedEigenSolverSym.h"
++%include "../../../chrono/physics/ChModalAnalysis.h"
++%include "../../../chrono/physics/ChModalAnalysisUndamped.h"
++%template(ChModalAnalysisUndampedLanczos)
++    chrono::ChModalAnalysisUndamped<chrono::ChGeneralizedEigenSolverLanczos>;
 +
-+%include "../../../chrono_modal/ChModalSolver.h"
++// Chrono's own Krylov-Schur solver returns complex numbers, which Python cannot read;
++// this helper returns the real parts and the largest imaginary part, relative.
++%inline %{
++class ChModalAnalysisUndampedKrylovSchur {
++  public:
++    ChModalAnalysisUndampedKrylovSchur(int n_lower_modes, double base_freq = 0) : m_analysis(n_lower_modes, base_freq) {}
++    int Solve(const chrono::ChAssembly& assembly,
++              chrono::ChMatrixDynamic<double>& eigvects,
++              chrono::ChVectorDynamic<double>& eigvals,
++              chrono::ChVectorDynamic<double>& freq) {
++        chrono::ChMatrixDynamic<std::complex<double>> vec;
++        chrono::ChVectorDynamic<std::complex<double>> val;
++        int found = m_analysis.Solve(assembly, vec, val, freq);
++        return Real(found, vec, val, eigvects, eigvals);
++    }
++    int Solve(const chrono::ChSparseMatrix& K,
++              const chrono::ChSparseMatrix& M,
++              const chrono::ChSparseMatrix& Cq,
++              chrono::ChMatrixDynamic<double>& eigvects,
++              chrono::ChVectorDynamic<double>& eigvals,
++              chrono::ChVectorDynamic<double>& freq) {
++        chrono::ChMatrixDynamic<std::complex<double>> vec;
++        chrono::ChVectorDynamic<std::complex<double>> val;
++        int found = m_analysis.Solve(K, M, Cq, vec, val, freq);
++        return Real(found, vec, val, eigvects, eigvals);
++    }
++    double GetLargestImaginaryPart() const { return m_imag; }
 +
-+// ChModalSolverUndamped is a template on the eigensolver type; instantiate the
-+// Krylov-Schur specialization (the one frame_chrono uses).
-+%include "../../../chrono_modal/ChModalSolverUndamped.h"
-+%template(ChModalSolverUndampedKrylovSchur)
-+    chrono::modal::ChModalSolverUndamped<chrono::modal::ChSymGenEigenvalueSolverKrylovSchur>;
++  private:
++    int Real(int found, const chrono::ChMatrixDynamic<std::complex<double>>& vec,
++             const chrono::ChVectorDynamic<std::complex<double>>& val,
++             chrono::ChMatrixDynamic<double>& eigvects, chrono::ChVectorDynamic<double>& eigvals) {
++        eigvects = vec.real();
++        eigvals = val.real();
++        m_imag = 0;
++        for (int i = 0; i < val.size(); i++) {
++            m_imag = std::max(m_imag, std::abs(val(i).imag()) / std::max(std::abs(val(i)), 1e-300));
++            m_imag = std::max(m_imag, vec.col(i).imag().norm() / std::max(vec.col(i).norm(), 1e-300));
++        }
++        return found;
++    }
 +
-+%include "../../../chrono_modal/ChModalAssembly.h"
++    chrono::ChModalAnalysisUndamped<chrono::ChGeneralizedEigenSolverKrylovSchur> m_analysis;
++    double m_imag = 0;
++};
++%}
 +
-+//
-+// D- CASTING OF SHARED POINTERS
-+//
-+// (no cross-namespace downcast needed for the modal solve path)
++%include "../../../chrono_modal/ChCmsAssembly.h"

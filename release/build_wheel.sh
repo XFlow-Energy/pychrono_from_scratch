@@ -23,18 +23,15 @@ mkdir -p "$WORK"; WORK="$(cd "$WORK" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 case "$WORK/" in "$REPO/"*) echo "build_wheel.sh: WORKDIR must be outside the repository" >&2; exit 1;; esac
 
-# Pinned sources: Chrono 10.0.0 as patched by chrono_patches/; Eigen 5.0.1;
-# Spectra's develop branch, the only place Chrono's modal module finds its solvers.
-CHRONO_SHA=9faf13dd8f1128dd75ed233a9627027b0422c3f7
+# Pinned sources: Chrono 11.0.0-beta.3 as patched by chrono_patches/; Eigen 5.0.1.
+# Spectra 1.2.0 and yaml-cpp 0.8.0 come inside Chrono 11 (src/chrono_thirdparty/).
+CHRONO_SHA=148ca728a08ccc1216cc1c8cefc5c9518a4551ac
 CHRONO_URL=https://github.com/projectchrono/chrono/archive/$CHRONO_SHA.tar.gz
-CHRONO_SUM=20f35ae6b56830cecfdccabada6a751a79a1ddb5fe3e3a5a009d1762d8beb376
+CHRONO_SUM=9b1f99ec48fab24886479674713ffa69c41ab3a99db2cfaf15bd23348af96cab
 EIGEN_VER=5.0.1
 EIGEN_URL=https://gitlab.com/libeigen/eigen/-/archive/$EIGEN_VER/eigen-$EIGEN_VER.tar.gz
 EIGEN_SUM=e9c326dc8c05cd1e044c71f30f1b2e34a6161a3b6ecf445d56b53ff1669e3dec
-SPECTRA_SHA=c4775ea4f2bbb10f95d4c4c4b7554f6ebcf0e9e7
-SPECTRA_URL=https://github.com/yixuan/spectra/archive/$SPECTRA_SHA.tar.gz
-SPECTRA_SUM=79ae261f2a8ffa68d924c101d94bc7f092503123295d4845dd51bd12c18d5191
-BUILD_NUMBER=4   # bump for every published binary; the release tag and the kit's URL carry it
+BUILD_NUMBER=7  # bump for every published binary; the release tag and the kit's URL carry it
 
 w() { cygpath -w "$1" 2>/dev/null || echo "$1"; }
 # cmd.exe through Git Bash: without these, MSYS rewrites the /c switch into a
@@ -56,6 +53,10 @@ fetch() {  # name url sha256 -> $WORK/src/<name>
     fi
 }
 
+# Trim the work folder from every source path the compiler records, so that no
+# build machine's folder is inside the wheel.
+export CL="/d1trimfile:$(w "$WORK")\\ ${CL:-}"
+
 step "build venv (uv, CPython 3.12)"
 VENV="$WORK/venv"
 [ -x "$VENV/Scripts/python.exe" ] || env -u VIRTUAL_ENV -u CONDA_PREFIX uv venv -q --python 3.12 "$VENV"
@@ -67,7 +68,6 @@ export PATH="$VENV/Scripts:$PATH"   # cmake, ninja, swig from the venv
 step "sources"
 fetch chrono "$CHRONO_URL" "$CHRONO_SUM"
 fetch eigen "$EIGEN_URL" "$EIGEN_SUM"
-fetch spectra "$SPECTRA_URL" "$SPECTRA_SUM"
 if [ ! -f "$WORK/src/chrono.patched" ]; then
     for p in "$REPO"/chrono_patches/*.patch; do
         echo "  applying $(basename "$p")"
@@ -100,7 +100,6 @@ if [ ! -f "$BLD/build.ninja" ]; then
         -DCH_ENABLE_MODULE_POSTPROCESS=OFF \
         -DBUILD_DEMOS=OFF -DBUILD_TESTING=OFF -DBUILD_BENCHMARKING=OFF \
         -DEigen3_DIR="$(w "$WORK/eigen/share/eigen3/cmake")" \
-        -Dspectra_INCLUDE_DIR="$(w "$WORK/src/spectra/include")" \
         -DMKL_DIR="$(w "$VENV/Library/lib/cmake/mkl")" \
         -DPython3_EXECUTABLE="$(w "$PY")" \
         -DSWIG_EXECUTABLE="$(w "$VENV/Scripts/swig.exe")" \
@@ -121,13 +120,15 @@ rm -rf "${STAGE:?}"; mkdir -p "$STAGE/pychrono"
 cp "$BLD"/bin/pychrono/_*.pyd "$BLD"/bin/pychrono/*.py "$STAGE/pychrono/"
 cp "$HERE/wheel_stage/pychrono__init__.py" "$STAGE/pychrono/__init__.py"
 cp "$HERE/wheel_stage/pyproject.toml" "$HERE/wheel_stage/setup.py" "$STAGE/"
-# Redistribution terms: Chrono (BSD-3-Clause) and Eigen and Spectra (MPL-2.0,
-# compiled in) require their notices to travel with the binary. They land in
+# Redistribution terms: Chrono (BSD-3-Clause), Eigen and Spectra (MPL-2.0,
+# compiled in) and yaml-cpp (MIT, bundled as a DLL) require their notices to
+# travel with the binary. They land in
 # the wheel's .dist-info/licenses/ (pyproject.toml, license-files).
 mkdir -p "$STAGE/licenses"
 cp "$WORK/src/chrono/LICENSE" "$STAGE/licenses/Chrono-LICENSE"
 for f in "$WORK"/src/eigen/COPYING.*; do cp "$f" "$STAGE/licenses/Eigen-$(basename "$f")"; done
-cp "$WORK/src/spectra/LICENSE" "$STAGE/licenses/Spectra-LICENSE"
+cp "$WORK/src/chrono/src/chrono_thirdparty/spectra/LICENSE" "$STAGE/licenses/Spectra-LICENSE"
+cp "$WORK/src/chrono/src/chrono_thirdparty/yaml-cpp/LICENSE" "$STAGE/licenses/yaml-cpp-LICENSE"
 cp "$HERE/THIRD_PARTY.md" "$STAGE/licenses/THIRD_PARTY.md"
 (cd "$STAGE" && "$PY" -m build --wheel --no-isolation -C--build-option=--build-number=$BUILD_NUMBER >/dev/null)
 RAW="$(ls "$STAGE"/dist/*.whl)"

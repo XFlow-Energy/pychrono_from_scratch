@@ -11,7 +11,7 @@ n_el = 30
 
 sys_ = chrono.ChSystemSMC()
 sys_.SetGravitationalAcceleration(V(0,0,0))
-ma = modal.ChModalAssembly()
+ma = modal.ChCmsAssembly()
 sys_.Add(ma)
 mesh = fea.ChMesh(); mesh.SetAutomaticGravity(False)
 ma.AddInternalMesh(mesh)
@@ -24,7 +24,7 @@ bld.BuildBeam(mesh, sec, n_el, V(0,0,0), V(L,0,0), V(0,1,0))
 bld.GetLastBeamNodes().front().SetFixed(True)
 sys_.Setup(); sys_.Update()
 
-solver = modal.ChModalSolverUndampedKrylovSchur(8)
+solver = modal.ChModalAnalysisUndampedKrylovSchur(8)
 eigvects = chrono.ChMatrixDynamicd(); eigvals = chrono.ChVectorDynamicd(); freq = chrono.ChVectorDynamicd()
 n = solver.Solve(ma, eigvects, eigvals, freq)
 print("Solve returned:", n, "| n_freq:", freq.GetRows() if hasattr(freq,'GetRows') else '?')

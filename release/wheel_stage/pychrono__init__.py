@@ -1,6 +1,6 @@
 """Modal + PardisoMKL enabled HEADLESS PyChrono (XFlow Energy build).
 
-ProjectChrono 10.0.0 (commit 9faf13d) with the modal module + a custom SWIG
+ProjectChrono 11.0.0-beta.3 (commit 148ca728) with the modal module + a custom SWIG
 binding, tapered-Timoshenko force recovery, and PardisoMKL (a direct sparse
 solver for the indefinite saddle-point / KKT systems rigid constraints produce).
 Ships NO visualization modules. MKL is a pip dependency (not bundled); see
