@@ -1,0 +1,367 @@
+fea: exact tangent stiffness of Euler and tapered Timoshenko beams
+
+SetUseExactTangentStiffness(true) makes a beam element report the derivative of its elastic force in place of the corotated Km + Px*Kg.
+That matrix is not symmetric, so the linear solver, and any eigensolver used on it, must accept a general matrix;
+SetForceSymmetricStiffness and SetUseGeometricStiffness have no effect with it. It is the derivative of the elastic force only: gravity,
+inertial and damping terms are as before. It assumes that the element gives no force for a rigid translation: the tapered Timoshenko
+element of Chrono does give one where the section rotation differs between its two ends, and there the matrix is not the derivative.
+Off by default.
+
+Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).
+Chrono main eda8503dd7df4b36c7d4fd31ffe4ca19270b9943 (2026-12-29): main has no exact tangent stiffness; the files it changes are as
+in beta.3 and the patch applies unchanged.
+
+diff --git a/src/chrono/fea/ChElementBeamEuler.cpp b/src/chrono/fea/ChElementBeamEuler.cpp
+index 49853b2..20c1638 100644
+--- a/src/chrono/fea/ChElementBeamEuler.cpp
++++ b/src/chrono/fea/ChElementBeamEuler.cpp
+@@ -444,6 +444,102 @@ void ChElementBeamEuler::ComputeGeometricStiffnessMatrix() {
+     }
+ }
+ 
++void ChElementBeamEuler::ComputeExactTangentStiffnessMatrix(ChMatrixRef Kt) {
++    // The elastic force is F = [R] * f, with f = [Km] * displ and [R] the four rotation blocks of
++    // ComputeInternalForces. Its derivative is
++    //    [R] * ( [Km]*[H]*[P] - [Fnm]*[G] ) * [R]' + [D]
++    // where [H] maps a small rotation of a node to the change of its rotation vector in displ,
++    // [G] gives the rotation of the element axes from the increments of the nodes, [P] = I - [SD]*[G]
++    // takes that rotation out of the increments, [Fnm] holds the cross products of f, and [D] is the
++    // rotation of each node's own axes acting on the moment it carries.
++    ChVectorDynamic<> displ(12);
++    GetStateBlock(displ);
++    ChVectorN<double, 12> f = Km * displ;
++
++    ChMatrix33<> Atoabs(q_element_abs_rot);
++    ChMatrix33<> AtolocwelA(GetNodeA()->Frame().GetRot().GetConjugate() * q_element_abs_rot);
++    ChMatrix33<> AtolocwelB(GetNodeB()->Frame().GetRot().GetConjugate() * q_element_abs_rot);
++
++    // [Km]*[H]: [H] is the identity but for the two rotation blocks
++    ChMatrixNM<double, 12, 12> KH = Km;
++    for (int i = 0; i < 2; ++i) {
++        ChVector3d Theta = displ.segment(3 + 6 * i, 3);
++        double rot_angle = Theta.Length();
++        double eta = 1.0 / 12.0 + 1.0 / 720.0 * std::pow(rot_angle, 2) + 1.0 / 30240.0 * std::pow(rot_angle, 4) +
++                     1.0 / 1209600.0 * std::pow(rot_angle, 6);
++        ChMatrix33<> Lambda;
++        Lambda.setIdentity();
++        Lambda += -0.5 * ChStarMatrix33<>(Theta) + eta * ChStarMatrix33<>(Theta) * ChStarMatrix33<>(Theta);
++        KH.block<12, 3>(0, 3 + 6 * i) = Km.block<12, 3>(0, 3 + 6 * i) * Lambda;
++    }
++
++    // [G]: the rotation of the element axes, in those axes. The X axis follows the line of the two nodes,
++    // the Y axis follows the mean of the Y directions that the two nodes carry (see UpdateRotation).
++    ChVector3d xA = nodes[0]->Frame().GetPos();
++    ChVector3d xB = nodes[1]->Frame().GetPos();
++    double len = (xB - xA).Length();
++    ChVector3d ex = Atoabs.GetAxisX();
++    ChVector3d ey = Atoabs.GetAxisY();
++    ChVector3d ez = Atoabs.GetAxisZ();
++    ChVector3d yA = nodes[0]->Frame().GetRot().Rotate(q_refrotA.RotateBack(ChVector3d(0, 1, 0)));
++    ChVector3d yB = nodes[1]->Frame().GetRot().Rotate(q_refrotB.RotateBack(ChVector3d(0, 1, 0)));
++    ChVector3d ysum = yA + yB;
++    double a = ysum.Dot(ex);
++    double b = ysum.Dot(ey);
++    ChVector3d gA = q_element_abs_rot.RotateBack(yA.Cross(ez)) / b;
++    ChVector3d gB = q_element_abs_rot.RotateBack(yB.Cross(ez)) / b;
++    ChMatrixNM<double, 3, 12> G;
++    G.setZero();
++    G(0, 2) = a / (b * len);
++    G(0, 8) = -a / (b * len);
++    G(0, 3) = gA.x();
++    G(0, 4) = gA.y();
++    G(0, 5) = gA.z();
++    G(0, 9) = gB.x();
++    G(0, 10) = gB.y();
++    G(0, 11) = gB.z();
++    G(1, 2) = 1 / len;
++    G(1, 8) = -1 / len;
++    G(2, 1) = -1 / len;
++    G(2, 7) = 1 / len;
++
++    // [SD] and [Fnm]
++    ChVector3d xF = 0.5 * (xA + xB);
++    ChVector3d xA_loc = q_element_abs_rot.RotateBack(xA - xF);
++    ChVector3d xB_loc = q_element_abs_rot.RotateBack(xB - xF);
++    ChMatrixNM<double, 12, 3> SD;
++    SD.setZero();
++    SD.block<3, 3>(0, 0) = -ChStarMatrix33<>(xA_loc);
++    SD.block<3, 3>(3, 0).setIdentity();
++    SD.block<3, 3>(6, 0) = -ChStarMatrix33<>(xB_loc);
++    SD.block<3, 3>(9, 0).setIdentity();
++    ChMatrixNM<double, 12, 3> Fnm;
++    for (int i = 0; i < 4; ++i) {
++        ChVector3d fi = f.segment(3 * i, 3);
++        Fnm.block<3, 3>(3 * i, 0) = ChStarMatrix33<>(fi);
++    }
++
++    // [Km]*[H]*[P] - [Fnm]*[G]  =  [Km]*[H] - ([Km]*[H]*[SD] + [Fnm]) * [G]
++    ChMatrixNM<double, 12, 3> KSD = KH * SD + Fnm;
++    ChMatrixDynamic<> Kt_loc(12, 12);
++    Kt_loc = KH - KSD * G;
++
++    std::vector<ChMatrix33<>*> R;
++    R.push_back(&Atoabs);
++    R.push_back(&AtolocwelA);
++    R.push_back(&Atoabs);
++    R.push_back(&AtolocwelB);
++    ChMatrixDynamic<> CK(12, 12);
++    ChMatrixCorotation::ComputeCK(Kt_loc, R, 4, CK);
++    ChMatrixCorotation::ComputeKCt(CK, R, 4, Kt);
++
++    // [D]: the moment of each node, in the axes of that node
++    ChVector3d mA = AtolocwelA * ChVector3d(f.segment(3, 3));
++    ChVector3d mB = AtolocwelB * ChVector3d(f.segment(9, 3));
++    Kt.block<3, 3>(3, 3) += ChStarMatrix33<>(mA);
++    Kt.block<3, 3>(9, 9) += ChStarMatrix33<>(mB);
++}
++
+ void ChElementBeamEuler::SetupInitial(ChSystem* system) {
+     assert(section);
+ 
+@@ -589,7 +685,14 @@ void ChElementBeamEuler::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfactor,
+             R.push_back(&Atoabs);
+             R.push_back(&AtolocwelB);
+ 
+-            if (use_geometric_stiffness) {
++            const bool exact_tangent = use_exact_tangent_stiffness && !disable_corotate && !m_is_rotation_imposed;
++
++            if (exact_tangent) {
++                // K = the exact tangent, added below
++
++                // Rayleigh damping (stiffness proportional part)  [R] = beta*[Km]
++                H_local = Km * (Rfactor * section->GetRayleighDampingBeta());
++            } else if (use_geometric_stiffness) {
+                 // K = Km+Kg
+ 
+                 // For Kg, compute Px tension of the beam along centerline, using temporary but fast data structures:
+@@ -612,9 +715,15 @@ void ChElementBeamEuler::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfactor,
+             ChMatrixCorotation::ComputeCK(H_local, R, 4, CK);
+             ChMatrixCorotation::ComputeKCt(CK, R, 4, CKCt);
+ 
++            if (exact_tangent) {
++                ChMatrixDynamic<> Kt(12, 12);
++                ComputeExactTangentStiffnessMatrix(Kt);
++                CKCt += Kt * Kfactor;
++            }
++
+             // For strict symmetry, copy L=U because the computations above might
+             // lead to small errors because of numerical roundoff even with force_symmetric_stiffness
+-            if (force_symmetric_stiffness) {
++            if (force_symmetric_stiffness && !exact_tangent) {
+                 for (int row = 0; row < CKCt.rows() - 1; ++row)
+                     for (int col = row + 1; col < CKCt.cols(); ++col)
+                         CKCt(row, col) = CKCt(col, row);
+diff --git a/src/chrono/fea/ChElementBeamEuler.h b/src/chrono/fea/ChElementBeamEuler.h
+index f85e089..7afd158 100644
+--- a/src/chrono/fea/ChElementBeamEuler.h
++++ b/src/chrono/fea/ChElementBeamEuler.h
+@@ -152,6 +152,20 @@ class ChApi ChElementBeamEuler : public ChElementBeam,
+     /// If you later change some material property, call this or InitialSetup().
+     void ComputeGeometricStiffnessMatrix();
+ 
++    /// Computes the exact tangent stiffness of the element: the derivative of the elastic force of
++    /// ComputeInternalForces, [R]*[Km]*displ, with respect to the increments of the two nodes
++    /// (positions in the absolute frame, rotations in each node's own frame), for the element axes
++    /// that UpdateRotation builds from the nodes. The matrix is not symmetric.
++    void ComputeExactTangentStiffnessMatrix(ChMatrixRef Kt);
++
++    /// Set this as true to have ComputeKRMmatricesGlobal use the exact tangent stiffness
++    /// (see ComputeExactTangentStiffnessMatrix) in place of the corotated [Km] + Px*[Kg].
++    /// The matrix is then not symmetric, so the solver of the system must accept a general matrix.
++    /// It has no effect on an element with corotation disabled or with an imposed rotation.
++    /// By default it is false.
++    void SetUseExactTangentStiffness(bool md) { use_exact_tangent_stiffness = md; }
++    bool GetUseExactTangentStiffness() const { return use_exact_tangent_stiffness; }
++
+     /// Sets H as the global stiffness matrix K, scaled  by Kfactor. Optionally, also
+     /// superimposes global damping matrix R, scaled by Rfactor, and global mass matrix M multiplied by Mfactor.
+     virtual void ComputeKRMmatricesGlobal(ChMatrixRef H,
+@@ -299,6 +313,7 @@ class ChApi ChElementBeamEuler : public ChElementBeam,
+     bool force_symmetric_stiffness;
+ 
+     bool use_geometric_stiffness;
++    bool use_exact_tangent_stiffness = false;  ///< whether the stiffness is the exact derivative of the force
+ 
+     friend class ChExtruderBeamEuler;
+ };
+diff --git a/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp b/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp
+index b1c37ea..126c22a 100644
+--- a/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp
++++ b/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp
+@@ -882,6 +882,102 @@ void ChElementBeamTaperedTimoshenko::ComputeAccurateTangentStiffnessMatrix(ChMat
+     Kt_accurate = R_rhombus * Kt_loc * R_rhombus.transpose();
+ }
+ 
++void ChElementBeamTaperedTimoshenko::ComputeExactTangentStiffnessMatrix(ChMatrixRef Kt) {
++    // The elastic force is F = [R] * f, with f = [Km] * displ and [R] the four rotation blocks of
++    // ComputeInternalForces. Its derivative is
++    //    [R] * ( [Km]*[H]*[P] - [Fnm]*[G] ) * [R]' + [D]
++    // where [H] maps a small rotation of a node to the change of its rotation vector in displ,
++    // [G] gives the rotation of the element axes from the increments of the nodes, [P] = I - [SD]*[G]
++    // takes that rotation out of the increments, [Fnm] holds the cross products of f, and [D] is the
++    // rotation of each node's own axes acting on the moment it carries.
++    ChVectorDynamic<> displ(12);
++    this->GetStateBlock(displ);
++    ChVectorN<double, 12> f = this->Km * displ;
++
++    ChMatrix33<> Atoabs(this->q_element_abs_rot);
++    ChMatrix33<> AtolocwelA(this->GetNodeA()->Frame().GetRot().GetConjugate() * this->q_element_abs_rot);
++    ChMatrix33<> AtolocwelB(this->GetNodeB()->Frame().GetRot().GetConjugate() * this->q_element_abs_rot);
++
++    // [Km]*[H]: [H] is the identity but for the two rotation blocks
++    ChMatrixNM<double, 12, 12> KH = this->Km;
++    for (int i = 0; i < 2; ++i) {
++        ChVector3d Theta = displ.segment(3 + 6 * i, 3);
++        double rot_angle = Theta.Length();
++        double eta = 1.0 / 12.0 + 1.0 / 720.0 * std::pow(rot_angle, 2) + 1.0 / 30240.0 * std::pow(rot_angle, 4) +
++                     1.0 / 1209600.0 * std::pow(rot_angle, 6);
++        ChMatrix33<> Lambda;
++        Lambda.setIdentity();
++        Lambda += -0.5 * ChStarMatrix33<>(Theta) + eta * ChStarMatrix33<>(Theta) * ChStarMatrix33<>(Theta);
++        KH.block<12, 3>(0, 3 + 6 * i) = this->Km.block<12, 3>(0, 3 + 6 * i) * Lambda;
++    }
++
++    // [G]: the rotation of the element axes, in those axes. The X axis follows the line of the two nodes,
++    // the Y axis follows the mean of the Y directions that the two nodes carry (see UpdateRotation).
++    ChVector3d xA = nodes[0]->Frame().GetPos();
++    ChVector3d xB = nodes[1]->Frame().GetPos();
++    double len = (xB - xA).Length();
++    ChVector3d ex = Atoabs.GetAxisX();
++    ChVector3d ey = Atoabs.GetAxisY();
++    ChVector3d ez = Atoabs.GetAxisZ();
++    ChVector3d yA = nodes[0]->Frame().GetRot().Rotate(q_refrotA.RotateBack(ChVector3d(0, 1, 0)));
++    ChVector3d yB = nodes[1]->Frame().GetRot().Rotate(q_refrotB.RotateBack(ChVector3d(0, 1, 0)));
++    ChVector3d ysum = yA + yB;
++    double a = ysum.Dot(ex);
++    double b = ysum.Dot(ey);
++    ChVector3d gA = this->q_element_abs_rot.RotateBack(yA.Cross(ez)) / b;
++    ChVector3d gB = this->q_element_abs_rot.RotateBack(yB.Cross(ez)) / b;
++    ChMatrixNM<double, 3, 12> G;
++    G.setZero();
++    G(0, 2) = a / (b * len);
++    G(0, 8) = -a / (b * len);
++    G(0, 3) = gA.x();
++    G(0, 4) = gA.y();
++    G(0, 5) = gA.z();
++    G(0, 9) = gB.x();
++    G(0, 10) = gB.y();
++    G(0, 11) = gB.z();
++    G(1, 2) = 1 / len;
++    G(1, 8) = -1 / len;
++    G(2, 1) = -1 / len;
++    G(2, 7) = 1 / len;
++
++    // [SD] and [Fnm]
++    ChVector3d xF = 0.5 * (xA + xB);
++    ChVector3d xA_loc = this->q_element_abs_rot.RotateBack(xA - xF);
++    ChVector3d xB_loc = this->q_element_abs_rot.RotateBack(xB - xF);
++    ChMatrixNM<double, 12, 3> SD;
++    SD.setZero();
++    SD.block<3, 3>(0, 0) = -ChStarMatrix33<>(xA_loc);
++    SD.block<3, 3>(3, 0).setIdentity();
++    SD.block<3, 3>(6, 0) = -ChStarMatrix33<>(xB_loc);
++    SD.block<3, 3>(9, 0).setIdentity();
++    ChMatrixNM<double, 12, 3> Fnm;
++    for (int i = 0; i < 4; ++i) {
++        ChVector3d fi = f.segment(3 * i, 3);
++        Fnm.block<3, 3>(3 * i, 0) = ChStarMatrix33<>(fi);
++    }
++
++    // [Km]*[H]*[P] - [Fnm]*[G]  =  [Km]*[H] - ([Km]*[H]*[SD] + [Fnm]) * [G]
++    ChMatrixNM<double, 12, 3> KSD = KH * SD + Fnm;
++    ChMatrixDynamic<> Kt_loc(12, 12);
++    Kt_loc = KH - KSD * G;
++
++    std::vector<ChMatrix33<>*> R;
++    R.push_back(&Atoabs);
++    R.push_back(&AtolocwelA);
++    R.push_back(&Atoabs);
++    R.push_back(&AtolocwelB);
++    ChMatrixDynamic<> CK(12, 12);
++    ChMatrixCorotation::ComputeCK(Kt_loc, R, 4, CK);
++    ChMatrixCorotation::ComputeKCt(CK, R, 4, Kt);
++
++    // [D]: the moment of each node, in the axes of that node
++    ChVector3d mA = AtolocwelA * ChVector3d(f.segment(3, 3));
++    ChVector3d mB = AtolocwelB * ChVector3d(f.segment(9, 3));
++    Kt.block<3, 3>(3, 3) += ChStarMatrix33<>(mA);
++    Kt.block<3, 3>(9, 9) += ChStarMatrix33<>(mB);
++}
++
+ void ChElementBeamTaperedTimoshenko::ComputeKiRimatricesLocal(bool inertial_damping, bool inertial_stiffness) {
+     assert(tapered_section);
+ 
+@@ -982,7 +1078,11 @@ void ChElementBeamTaperedTimoshenko::ComputeKRMmatricesGlobal(ChMatrixRef H,
+         R.push_back(&Atoabs);
+         R.push_back(&AtolocwelB);
+ 
+-        if (this->use_geometric_stiffness) {
++        const bool exact_tangent = use_exact_tangent_stiffness && !disable_corotate && !m_is_rotation_imposed;
++
++        if (exact_tangent) {
++            this->ComputeExactTangentStiffnessMatrix(CKCt);
++        } else if (this->use_geometric_stiffness) {
+             // compute Px tension of the beam along centerline, using temporary but fast data structures:
+             ChVectorDynamic<> displ(this->GetNumCoordsPosLevel());
+             this->GetStateBlock(displ);
+@@ -996,11 +1096,12 @@ void ChElementBeamTaperedTimoshenko::ComputeKRMmatricesGlobal(ChMatrixRef H,
+         } else {
+             ChMatrixCorotation::ComputeCK(this->Km, R, 4, CK);
+         }
+-        ChMatrixCorotation::ComputeKCt(CK, R, 4, CKCt);
++        if (!exact_tangent)
++            ChMatrixCorotation::ComputeKCt(CK, R, 4, CKCt);
+ 
+         // For strict symmetry, copy L=U because the computations above might
+         // lead to small errors because of numerical roundoff even with force_symmetric_stiffness
+-        if (force_symmetric_stiffness) {
++        if (force_symmetric_stiffness && !exact_tangent) {
+             for (int row = 0; row < CKCt.rows() - 1; ++row)
+                 for (int col = row + 1; col < CKCt.cols(); ++col)
+                     CKCt(row, col) = CKCt(col, row);
+diff --git a/src/chrono/fea/ChElementBeamTaperedTimoshenko.h b/src/chrono/fea/ChElementBeamTaperedTimoshenko.h
+index 356f7e8..7592288 100644
+--- a/src/chrono/fea/ChElementBeamTaperedTimoshenko.h
++++ b/src/chrono/fea/ChElementBeamTaperedTimoshenko.h
+@@ -195,6 +195,20 @@ class ChApi ChElementBeamTaperedTimoshenko : public ChElementBeam,
+     /// C A Felippa, B Haugen. A unified formulation of small strain corotational finite elements, I. Theory. 2005.
+     void ComputeAccurateTangentStiffnessMatrix(ChMatrixRef Kt_accurate, double Km_factor = 1.0, double Kg_factor = 1.0);
+ 
++    /// Computes the exact tangent stiffness of the element: the derivative of the elastic force of
++    /// ComputeInternalForces, [R]*[Km]*displ, with respect to the increments of the two nodes
++    /// (positions in the absolute frame, rotations in each node's own frame), for the element axes
++    /// that UpdateRotation builds from the nodes. The matrix is not symmetric.
++    void ComputeExactTangentStiffnessMatrix(ChMatrixRef Kt);
++
++    /// Set this as true to have ComputeKRMmatricesGlobal use the exact tangent stiffness
++    /// (see ComputeExactTangentStiffnessMatrix) in place of the corotated [Km] + Px*[Kg].
++    /// The matrix is then not symmetric, so the solver of the system must accept a general matrix.
++    /// It has no effect on an element with corotation disabled or with an imposed rotation.
++    /// By default it is false.
++    void SetUseExactTangentStiffness(bool md) { use_exact_tangent_stiffness = md; }
++    bool GetUseExactTangentStiffness() const { return use_exact_tangent_stiffness; }
++
+     /// Compute the inertia stiffness matrix [Ki^] and inertial damping matrix [Ri^]
+     /// which are due to the gyroscopic effect.
+     void ComputeKiRimatricesLocal(bool inertial_damping, bool inertial_stiffness);
+@@ -376,6 +390,7 @@ class ChApi ChElementBeamTaperedTimoshenko : public ChElementBeam,
+     bool force_symmetric_stiffness;
+ 
+     bool use_geometric_stiffness;  ///< whether include geometric stiffness matrix
++    bool use_exact_tangent_stiffness = false;  ///< whether the stiffness is the exact derivative of the force
+     bool use_Rc;                   ///< whether use the transformation matrix for elastic axis orientation
+     bool use_Rs;                   ///< whether use the transformation matrix for shear axis orientation
+     bool use_simplified_correction_for_inclined_shear_axis =
+diff --git a/src/chrono_swig/interface/fea/ChModuleFea.i b/src/chrono_swig/interface/fea/ChModuleFea.i
+index 6efe582..d13e0a0 100644
+--- a/src/chrono_swig/interface/fea/ChModuleFea.i
++++ b/src/chrono_swig/interface/fea/ChModuleFea.i
+@@ -137,6 +137,8 @@ using namespace chrono::fea;
+ %ignore chrono::fea::ChContactTriangleXYZRot::ComputeJacobianForContactPart;
+ %ignore chrono::fea::ChElementShellBST::ComputeInternalJacobians;
+ %ignore chrono::fea::ChElementBeamTaperedTimoshenko::ComputeAccurateTangentStiffnessMatrix;
++%ignore chrono::fea::ChElementBeamTaperedTimoshenko::ComputeExactTangentStiffnessMatrix;
++%ignore chrono::fea::ChElementBeamEuler::ComputeExactTangentStiffnessMatrix;
+ %ignore chrono::fea::ChElementBeamTaperedTimoshenko::GetKRMmatricesLocal;
+ 
+ // Include other .i configuration files for SWIG. 

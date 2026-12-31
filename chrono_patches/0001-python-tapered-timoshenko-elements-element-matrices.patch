@@ -1,8 +1,16 @@
+python: tapered Timoshenko elements, element matrices
+
+Python: the tapered Timoshenko elements get a usable class, and an element's own
+matrices can be read. Interface only.
+
+Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).
+Chrono main eda8503dd7df4b36c7d4fd31ffe4ca19270b9943 (2026-12-29): main has no such change; the patch applies there unchanged.
+
 diff --git a/src/chrono_swig/interface/fea/ChModuleFea.i b/src/chrono_swig/interface/fea/ChModuleFea.i
-index 90b4b4a..c5eafb0 100644
+index c4b4b1d..6efe582 100644
 --- a/src/chrono_swig/interface/fea/ChModuleFea.i
 +++ b/src/chrono_swig/interface/fea/ChModuleFea.i
-@@ -413,6 +413,20 @@ using namespace chrono::fea;
+@@ -426,6 +426,20 @@ using namespace chrono::fea;
  // TODO: if eigen::ref can be wrapped, unignore these
  %ignore chrono::fea::ChElementBase::ComputeKRMmatricesGlobal;
  %ignore chrono::fea::ChElementBase::ComputeMmatrixGlobal;
@@ -23,7 +31,7 @@ index 90b4b4a..c5eafb0 100644
  %include "../../../chrono/fea/ChElementBase.h"
  
  %include "../../../chrono/fea/ChElementGeneric.h"
-@@ -433,6 +447,8 @@ using namespace chrono::fea;
+@@ -446,6 +460,8 @@ using namespace chrono::fea;
  %include "../../../chrono/fea/ChElementBeamANCF_3243.h"
  %include "../../../chrono/fea/ChElementBeamANCF_3333.h"
  %include "../../../chrono/fea/ChElementBeamIGA.h"

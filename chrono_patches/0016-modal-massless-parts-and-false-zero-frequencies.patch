@@ -1,0 +1,99 @@
+modal: massless parts and false zero frequencies
+
+Modal analysis of models with massless parts: a round-off mass counts as no mass, directions without mass have no part in the estimate of the
+rounding error, and a mode above the shift is not counted as a free motion. Before, such models got zero frequencies or none. Not neutral:
+in tests on 85000 random models it made 775 counts of free motions right and 63 wrong. Can be left out on its own.
+
+Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).
+Chrono main eda8503dd7df4b36c7d4fd31ffe4ca19270b9943 (2026-12-29): not fixed there; the files it changes are as in beta.3 and the
+patch applies unchanged.
+
+diff --git a/src/chrono/solver/ChModalProblem.cpp b/src/chrono/solver/ChModalProblem.cpp
+index 23fb942..d02f4cf 100644
+--- a/src/chrono/solver/ChModalProblem.cpp
++++ b/src/chrono/solver/ChModalProblem.cpp
+@@ -14,6 +14,7 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <limits>
+ #include <stdexcept>
+ #include <utility>
+ #include <vector>
+@@ -26,9 +27,19 @@ ChModalProblem::ChModalProblem(const ChSparseMatrix& M, const ChSparseMatrix& K,
+     : m_num_masses(0), m_mean_stiffness(0), m_shift(0), m_constraint_size(1) {
+     const int n = static_cast<int>(M.rows());
+     double max_stiffness = 0;
++    double max_mass = 0, sum_mass = 0, sum_stiffness = 0;
++    int num_stiff = 0;
++    for (int i = 0; i < n; i++)
++        max_mass = std::max(max_mass, M.coeff(i, i));
++    const double mass_floor = std::numeric_limits<double>::epsilon() * max_mass;  // a diagonal entry of round-off size is not a mass
+     for (int i = 0; i < n; i++) {
+         const double mass = M.coeff(i, i);
+-        if (mass > 0) {
++        if (K.coeff(i, i) != 0) {
++            sum_stiffness += std::abs(K.coeff(i, i));
++            num_stiff++;
++        }
++        if (mass > mass_floor) {
++            sum_mass += mass;
+             const double stiffness = std::abs(K.coeff(i, i)) / mass;
+             max_stiffness = std::max(max_stiffness, stiffness);
+             m_mean_stiffness += stiffness;
+@@ -36,10 +47,14 @@ ChModalProblem::ChModalProblem(const ChSparseMatrix& M, const ChSparseMatrix& K,
+         }
+     }
+     m_mean_stiffness /= std::max(1, m_num_masses);
++    // No coordinate with mass has a stiffness of its own, as with bodies joined to massless elements by constraints:
++    // take the ratio of the mean stiffness to the mean mass
++    if (m_mean_stiffness == 0 && num_stiff > 0 && m_num_masses > 0)
++        m_mean_stiffness = (sum_stiffness / num_stiff) / (sum_mass / m_num_masses);
+ 
+     m_coordinate_scales.resize(n);
+     for (int i = 0; i < n; i++) {
+-        if (M.coeff(i, i) > 0)
++        if (M.coeff(i, i) > mass_floor)
+             m_coordinate_scales(i) = 1 / std::sqrt(M.coeff(i, i));
+         else
+             m_coordinate_scales(i) = K.coeff(i, i) > 0 && max_stiffness > 0 ? std::sqrt(max_stiffness / K.coeff(i, i)) : 1;
+diff --git a/src/chrono/solver/ChRigidBodyModes.cpp b/src/chrono/solver/ChRigidBodyModes.cpp
+index b106f82..f227e35 100644
+--- a/src/chrono/solver/ChRigidBodyModes.cpp
++++ b/src/chrono/solver/ChRigidBodyModes.cpp
+@@ -94,16 +94,20 @@ void ChRigidBodyModes::Find(ChModalProblem& problem) {
+         const Eigen::JacobiSVD<Eigen::MatrixXd> svd(s * TX - X, Eigen::ComputeThinV);
+         const Eigen::MatrixXd P = X * svd.matrixV();
+ 
+-        // Rounding errors in w^2: those of the strain energy, whose terms cancel for a rigid-body mode
++        // Rounding errors in w^2: those of the strain energy, whose terms cancel for a rigid-body mode. A vector whose stiffness
++        // per mass is above the limit for the frequencies is a direction without mass, not a mode: it has no part in the estimate.
+         m_rounding_error = 0;
+         for (int i = 0; i < q; i++) {
+             const Eigen::VectorXd p = P.col(i);
+             const double mass = p.dot(M * p);
+-            if (mass > 0)
+-                m_rounding_error = std::max(m_rounding_error, epsilon * p.cwiseAbs().dot(K_abs * p.cwiseAbs()) / mass);
++            const double stiffness = p.cwiseAbs().dot(K_abs * p.cwiseAbs());
++            if (mass > 0 && stiffness < problem.GetFrequencyLimit() * mass)
++                m_rounding_error = std::max(m_rounding_error, epsilon * stiffness / mass);
+         }
++        // A singular value of 0.5 belongs to w^2 = s: a mode above the shift is not rigid, whatever the estimate
+         int num_rigid = 0;
+-        while (num_rigid < q && s * svd.singularValues()(q - 1 - num_rigid) <= std::max(2 * m_rounding_error, 1e-13 * s))
++        while (num_rigid < q && svd.singularValues()(q - 1 - num_rigid) < 0.5 &&
++               s * svd.singularValues()(q - 1 - num_rigid) <= std::max(2 * m_rounding_error, 1e-13 * s))
+             num_rigid++;
+         const double w1 = static_cast<int>(w2.size()) > num_rigid ? std::sqrt(w2[num_rigid]) : 0;
+ 
+@@ -120,7 +124,9 @@ void ChRigidBodyModes::Find(ChModalProblem& problem) {
+             num_rigid_before = -1;
+         } else if (settled) {
+             if (num_rigid < q || q == n) {
+-                m_scaled_modes = P.rightCols(num_rigid);
++                // The modes after this application of the operator, which has reduced the parts of the elastic modes in them
++                if (num_rigid > 0)
++                    m_scaled_modes = Orthonormalize(TX * svd.matrixV().rightCols(num_rigid));
+                 m_modes = problem.GetCoordinateScales().asDiagonal() * m_scaled_modes;
+                 m_frequencies.assign(num_rigid, 0.0);
+                 for (size_t i = num_rigid; i < w2.size(); i++)

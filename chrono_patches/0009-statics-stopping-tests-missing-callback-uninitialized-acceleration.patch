@@ -1,0 +1,100 @@
+statics: stopping tests, missing callback, uninitialized acceleration
+
+Static analyses: the default stopping test measures against the displacements and not against the absolute coordinates; a stalled
+incremental analysis is not reported as converged, its adaptive step can be switched off, a missing callback does not end the process;
+the rheonomic analysis starts from zero accelerations and not from old memory.
+
+Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).
+Chrono main eda8503dd7df4b36c7d4fd31ffe4ca19270b9943 (2026-12-29): not fixed there; the patch applies unchanged, on top of
+b9539ac200, which main has.
+
+diff --git a/src/chrono/timestepper/ChStaticAnalysis.cpp b/src/chrono/timestepper/ChStaticAnalysis.cpp
+index 5f938da..d5a0a06 100644
+--- a/src/chrono/timestepper/ChStaticAnalysis.cpp
++++ b/src/chrono/timestepper/ChStaticAnalysis.cpp
+@@ -113,6 +113,7 @@ bool ChStaticNonLinearAnalysis::StaticAnalysis() {
+     X.resize(integrable->GetNumCoordsPosLevel());
+     V.resize(integrable->GetNumCoordsVelLevel());
+     integrable->StateGather(X, V, T);  // state <- system
++    const ChVectorDynamic<> X_start = X;  // displacements are measured from here
+ 
+     // Set speed to zero
+     V.setZero(integrable->GetNumCoordsVelLevel(), integrable);
+@@ -190,7 +191,7 @@ bool ChStaticNonLinearAnalysis::StaticAnalysis() {
+             ChState correction = Xnew - X;
+ 
+             // Evaluate weights and correction WRMS norm
+-            ChVectorDynamic<> ewt = (m_reltol * Xnew.cwiseAbs() + m_abstol).cwiseInverse();
++            ChVectorDynamic<> ewt = (m_reltol * (Xnew - X_start).cwiseAbs() + m_abstol).cwiseInverse();
+             double Dx_norm = correction.wrmsNorm(ewt);
+ 
+             if (m_verbose) {
+@@ -277,9 +278,10 @@ bool ChStaticNonLinearRheonomicAnalysis::StaticAnalysis() {
+     V.resize(integrable->GetNumCoordsVelLevel());
+     Vp.resize(integrable->GetNumCoordsVelLevel());
+     Vm.resize(integrable->GetNumCoordsVelLevel());
+-    A.resize(integrable->GetNumCoordsVelLevel());
++    A.setZero(integrable->GetNumCoordsVelLevel(), integrable);
+ 
+     integrable->StateGather(X, V, T);  // state <- system
++    const ChVectorDynamic<> X_start = X;  // displacements are measured from here
+ 
+     // Set speed to zero
+     V.setZero(integrable->GetNumCoordsVelLevel(), integrable);
+@@ -456,7 +458,7 @@ bool ChStaticNonLinearRheonomicAnalysis::StaticAnalysis() {
+             ChState correction = Xnew - X;
+ 
+             // Evaluate weights and correction WRMS norm
+-            ChVectorDynamic<> ewt = (m_reltol * Xnew.cwiseAbs() + m_abstol).cwiseInverse();
++            ChVectorDynamic<> ewt = (m_reltol * (Xnew - X_start).cwiseAbs() + m_abstol).cwiseInverse();
+             double Dx_norm = correction.wrmsNorm(ewt);
+ 
+             if (m_verbose) {
+@@ -616,6 +618,7 @@ bool ChStaticNonLinearAnalysisIncremental::StaticAnalysis() {
+     X.resize(integrable->GetNumCoordsPosLevel());
+     V.resize(integrable->GetNumCoordsVelLevel());
+     integrable->StateGather(X, V, T);  // state <- system
++    const ChVectorDynamic<> X_start = X;  // displacements are measured from here
+ 
+     // Set speed to zero
+     V.setZero(integrable->GetNumCoordsVelLevel(), integrable);
+@@ -650,11 +653,12 @@ bool ChStaticNonLinearAnalysisIncremental::StaticAnalysis() {
+         // is set in objects. Then, after the callback is executed, as soon as we call
+         // integrable->LoadResidual_F(R, 1.0); we'll get that    R = F_in + scaled_F_ext.
+ 
+-        if (!m_callback && m_verbose)
++        if (!m_callback)
+             std::cerr << "WARNING: Load callback not defined. Create one and use SetLoadIncrementCallback(...)."
+                       << std::endl;
+ 
+-        m_callback->OnLoadScaling(cfactor, j, this);
++        if (m_callback)
++            m_callback->OnLoadScaling(cfactor, j, this);
+ 
+         if (m_verbose) {
+             std::cout << "--- Nonlinear statics, outer iteration " << j << ", load scaling: " << cfactor << std::endl;
+@@ -688,7 +692,7 @@ bool ChStaticNonLinearAnalysisIncremental::StaticAnalysis() {
+ 
+             // Basic line search for mitigating the issue of not converging residual.
+             // Policy: just roll back half step in case of not-decreasing residual:
+-            if (true) {
++            if (m_adaptive_newton) {
+                 if ((i > m_adaptive_newton_delay) && (R_norm > m_adaptive_newton_tolerance * R_norm_old)) {
+                     // a) Rewind state to previous one with this trick, reusing last Dx and last factor:
+                     Xnew = X + (Dx * -step_factor);
+@@ -746,11 +750,12 @@ bool ChStaticNonLinearAnalysisIncremental::StaticAnalysis() {
+             L += (Dl * step_factor);
+ 
+             if (m_use_correction_test) {
+-                // Calculate actual correction in X
+-                ChState correction = Xnew - X;
++                // Calculate the full Newton correction in X, not reduced by the step factor
++                ChState Xfull = X + Dx;
++                ChState correction = Xfull - X;
+ 
+                 // Evaluate weights and correction WRMS norm
+-                ChVectorDynamic<> ewt = (m_reltol * Xnew.cwiseAbs() + m_abstol).cwiseInverse();
++                ChVectorDynamic<> ewt = (m_reltol * (Xnew - X_start).cwiseAbs() + m_abstol).cwiseInverse();
+                 double Dx_norm = correction.wrmsNorm(ewt);
+ 
+                 /*if (m_verbose) {

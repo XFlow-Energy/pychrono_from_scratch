@@ -1,0 +1,139 @@
+python: load Jacobians, vectors to NumPy
+
+Python: ChLoadCustomMultiple calls a Python ComputeJacobian; dynamic vectors convert to NumPy; np.array() works on Chrono objects with
+NumPy 2.1 and newer; SetItem and GetItem of the integer vector are no longer swapped.
+
+Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).
+Chrono main eda8503dd7df4b36c7d4fd31ffe4ca19270b9943 (2026-12-29): main has no such change; the patch applies there unchanged.
+
+diff --git a/src/chrono_swig/interface/core/ChLoad.i b/src/chrono_swig/interface/core/ChLoad.i
+index 463a2b2..ccdefd1 100644
+--- a/src/chrono_swig/interface/core/ChLoad.i
++++ b/src/chrono_swig/interface/core/ChLoad.i
+@@ -65,9 +65,9 @@
+ // so both lines must be left out for Python.
+ %ignore chrono::ChLoadBase::ComputeJacobian;
+ %ignore chrono::ChLoadCustom::ComputeJacobian;
++%ignore chrono::ChLoadCustomMultiple::ComputeJacobian;
+ #endif
+ %ignore chrono::ChLoadCustom::Clone;
+-%ignore chrono::ChLoadCustomMultiple::ComputeJacobian;
+ 
+ %include "../../../chrono/physics/ChLoad.h"
+ %include "../../../chrono/physics/ChLoadsBody.h"
+diff --git a/src/chrono_swig/interface/core/ChMatrix.i b/src/chrono_swig/interface/core/ChMatrix.i
+index 7804d61..2984767 100644
+--- a/src/chrono_swig/interface/core/ChMatrix.i
++++ b/src/chrono_swig/interface/core/ChMatrix.i
+@@ -404,17 +404,27 @@ class chrono::ChVectorDynamic : public Eigen::Matrix<T, Eigen::Dynamic, 1, Eigen
+             for (int i = 0; i < $self->rows(); i++)
+                 (*$self)(i) = 0;
+         }
++
++#ifdef CHRONO_PYTHON_NUMPY
++        PyObject* to_numpy() {
++            npy_intp dims[1] = {(npy_intp)$self->size()};
++            PyObject* array = PyArray_SimpleNew(1, dims, NPY_DOUBLE);
++            if (!array) return NULL;
++            std::memcpy(PyArray_DATA((PyArrayObject*)array), $self->data(), $self->size() * sizeof(double));
++            return array;
++        }
++#endif
+ };
+ 
+ %template(ChVectorDynamicI) chrono::ChVectorDynamic<int>;
+ 
+ %extend chrono::ChVectorDynamic<int> {
+     public:
+-        int SetItem(int i) {
++        int GetItem(int i) {
+             return (*$self)(i);
+         }
+ 
+-        void GetItem(int i, int v) {
++        void SetItem(int i, int v) {
+             (*$self)(i) = v;
+         }
+ 
+@@ -635,6 +645,8 @@ def __vect_getitem(self,index):
+ 
+ setattr(ChVectorDynamicd, "__getitem__", __vect_getitem)
+ setattr(ChVectorDynamicd, "__setitem__", __vect_setitem)
++setattr(ChVectorDynamicd, "__len__", lambda self: self.Size())
++setattr(ChVectorDynamicd, "__iter__", lambda self: iter(self.GetVectorData(self.Size())))
+ 
+ def __matr_setitem(self,index,vals):
+     row = index[0];
+@@ -664,17 +676,22 @@ setattr(ChMatrixDynamicd, "__setitem__", __matr_setitem)
+ #ifdef CHRONO_PYTHON_NUMPY
+ %pythoncode %{
+ 
+-def __matrdyn_array__(self, dtype=None):
++def __matrdyn_array__(self, dtype=None, copy=None):
+     import numpy as np
++    if copy is False:
++        raise ValueError("a Chrono object cannot be converted to a NumPy array without a copy")
+     a = self.to_numpy()
+     return np.asarray(a, dtype=dtype) if dtype is not None else a
+ 
+-def __matr66_array__(self, dtype=None):
++def __matr66_array__(self, dtype=None, copy=None):
+     import numpy as np
++    if copy is False:
++        raise ValueError("a Chrono object cannot be converted to a NumPy array without a copy")
+     a = self.to_numpy()
+     return np.asarray(a, dtype=dtype) if dtype is not None else a
+ 
+ setattr(ChMatrixDynamicd, "__array__", __matrdyn_array__)
++setattr(ChVectorDynamicd, "__array__", __matrdyn_array__)
+ setattr(ChMatrix66d, "__array__", __matr66_array__)
+ %}
+ #endif
+diff --git a/src/chrono_swig/interface/core/ChMatrix33.i b/src/chrono_swig/interface/core/ChMatrix33.i
+index 8955654..ed0a7f8 100644
+--- a/src/chrono_swig/interface/core/ChMatrix33.i
++++ b/src/chrono_swig/interface/core/ChMatrix33.i
+@@ -158,8 +158,10 @@ setattr(ChMatrix33d, "GetMatr", GetMatr)
+ #ifdef CHRONO_PYTHON_NUMPY
+ %pythoncode %{
+ 
+-def _matr33_array(self, dtype=None):
++def _matr33_array(self, dtype=None, copy=None):
+ 	import numpy as np
++	if copy is False:
++	    raise ValueError("a Chrono object cannot be converted to a NumPy array without a copy")
+ 	a = self.to_numpy()
+ 	return np.asarray(a, dtype=dtype) if dtype is not None else a
+ 
+diff --git a/src/chrono_swig/interface/core/ChQuaternion.i b/src/chrono_swig/interface/core/ChQuaternion.i
+index c884c0a..9a574f0 100644
+--- a/src/chrono_swig/interface/core/ChQuaternion.i
++++ b/src/chrono_swig/interface/core/ChQuaternion.i
+@@ -140,8 +140,10 @@
+ // guards nothing. Close the block and test the macro at the interface level instead.
+ #ifdef CHRONO_PYTHON_NUMPY
+ %pythoncode %{
+-	def _chquat_array(self, dtype=None):
++	def _chquat_array(self, dtype=None, copy=None):
+ 		import numpy as np
++		if copy is False:
++		    raise ValueError("a Chrono object cannot be converted to a NumPy array without a copy")
+ 		a = self.to_numpy()
+ 		return np.asarray(a, dtype=dtype) if dtype is not None else a
+ 
+diff --git a/src/chrono_swig/interface/core/ChVector3.i b/src/chrono_swig/interface/core/ChVector3.i
+index e058679..fb0deea 100644
+--- a/src/chrono_swig/interface/core/ChVector3.i
++++ b/src/chrono_swig/interface/core/ChVector3.i
+@@ -122,8 +122,10 @@
+ // guards nothing. Close the block and test the macro at the interface level instead.
+ #ifdef CHRONO_PYTHON_NUMPY
+ %pythoncode %{
+-	def _chvector3_array(self, dtype=None):
++	def _chvector3_array(self, dtype=None, copy=None):
+ 		import numpy as np
++		if copy is False:
++		    raise ValueError("a Chrono object cannot be converted to a NumPy array without a copy")
+ 		a = self.to_numpy()
+ 		return np.asarray(a, dtype=dtype) if dtype is not None else a
+ 

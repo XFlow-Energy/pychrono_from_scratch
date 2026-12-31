@@ -1,0 +1,167 @@
+fea: rotary inertia in section axes
+
+Rotary inertia and gyroscopic terms with lumped mass are turned from section axes to node axes. Nothing changes where the nodes carry
+the section axes.
+
+Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).
+Chrono main eda8503dd7df4b36c7d4fd31ffe4ca19270b9943 (2026-12-29): not fixed there; the files it changes are as in beta.3 and the
+patch applies unchanged.
+
+diff --git a/src/chrono/fea/ChElementBeamEuler.cpp b/src/chrono/fea/ChElementBeamEuler.cpp
+index 3c6c856..3a0151f 100644
+--- a/src/chrono/fea/ChElementBeamEuler.cpp
++++ b/src/chrono/fea/ChElementBeamEuler.cpp
+@@ -639,23 +639,24 @@ void ChElementBeamEuler::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfactor,
+                 for (int i = 0; i < nodes.size(); ++i) {
+                     int stride = i * 6;
+                     KRi_loc.setZero();
++                    ChMatrix33<> Rr(i == 0 ? q_refrotA : q_refrotB);  // node axes -> section axes
+                     if (section->compute_inertia_damping_matrix) {
+-                        section->ComputeInertiaDampingMatrix(matr_loc, nodes[i]->GetAngVelLocal());
++                        section->ComputeInertiaDampingMatrix(matr_loc, Rr * nodes[i]->GetAngVelLocal());
+                         KRi_loc += matr_loc * node_multiplier_fact_R;
+                     }
+                     if (section->compute_inertia_stiffness_matrix) {
+                         section->ComputeInertiaStiffnessMatrix(
+-                            matr_loc, nodes[i]->GetAngVelLocal(), nodes[i]->GetAngAccLocal(),
+-                            (nodes[i]->GetRotMat().transpose()) *
+-                                nodes[i]->GetPosDt2());  // assume x_dtdt in local frame!
++                            matr_loc, Rr * nodes[i]->GetAngVelLocal(), Rr * nodes[i]->GetAngAccLocal(),
++                            Rr * ((nodes[i]->GetRotMat().transpose()) * nodes[i]->GetPosDt2()));  // assume x_dtdt in local frame!
+                         KRi_loc += matr_loc * node_multiplier_fact_K;
+                     }
+                     // corotate the local damping and stiffness matrices (at once, already scaled) into absolute one
+                     // H.block<3, 3>(stride,   stride  ) += nodes[i]->GetRotMat() * KRi_loc.block<3, 3>(0,0) *
+                     // (nodes[i]->GetRotMat().transpose()); // NOTE: not needed as KRi_loc.block<3, 3>(0,0) is null by
+                     // construction
+-                    H.block<3, 3>(stride + 3, stride + 3) += KRi_loc.block<3, 3>(3, 3);
+-                    H.block<3, 3>(stride, stride + 3) += nodes[i]->GetRotMat() * KRi_loc.block<3, 3>(0, 3);
++                    H.block<3, 3>(stride + 3, stride + 3) += Rr.transpose() * KRi_loc.block<3, 3>(3, 3) * Rr;
++                    H.block<3, 3>(stride, stride + 3) +=
++                        nodes[i]->GetRotMat() * (Rr.transpose() * KRi_loc.block<3, 3>(0, 3) * Rr);
+                     // H.block<3, 3>(stride+3, stride)   +=                    KRi_loc.block<3, 3>(3,0) *
+                     // (nodes[i]->GetRotMat().transpose()); // NOTE: not needed as KRi_loc.block<3, 3>(3,0) is null by
+                     // construction
+@@ -695,8 +696,10 @@ void ChElementBeamEuler::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfactor,
+             //   Mloc.block<6, 6>(stride, stride) += sectional_mass * node_multiplier_fact;
+             // but the more general case needs the rotations, hence:
+             Mloc.block<3, 3>(stride, stride) += sectional_mass.block<3, 3>(0, 0) * node_multiplier_fact;
+-            Mloc.block<3, 3>(stride + 3, stride + 3) += sectional_mass.block<3, 3>(3, 3) * node_multiplier_fact;
+-            Mxw = nodes[i]->GetRotMat() * sectional_mass.block<3, 3>(0, 3) * node_multiplier_fact;
++            ChMatrix33<> Rr(i == 0 ? q_refrotA : q_refrotB);  // node axes -> section axes
++            Mloc.block<3, 3>(stride + 3, stride + 3) +=
++                Rr.transpose() * sectional_mass.block<3, 3>(3, 3) * Rr * node_multiplier_fact;
++            Mxw = nodes[i]->GetRotMat() * (Rr.transpose() * sectional_mass.block<3, 3>(0, 3) * Rr) * node_multiplier_fact;
+             Mloc.block<3, 3>(stride, stride + 3) += Mxw;
+             Mloc.block<3, 3>(stride + 3, stride) += Mxw.transpose();
+         }
+@@ -789,9 +792,10 @@ void ChElementBeamEuler::ComputeInternalForces(ChVectorDynamic<>& Fi) {
+     ChVector3d mFcent_i;
+     ChVector3d mTgyro_i;
+     for (int i = 0; i < nodes.size(); ++i) {
+-        section->ComputeQuadraticTerms(mFcent_i, mTgyro_i, nodes[i]->GetAngVelLocal());
+-        Fi.segment(i * 6, 3) -= node_multiplier * (nodes[i]->GetRotMat() * mFcent_i).eigen();
+-        Fi.segment(3 + i * 6, 3) -= node_multiplier * mTgyro_i.eigen();
++        ChMatrix33<> Rr(i == 0 ? q_refrotA : q_refrotB);  // node axes -> section axes
++        section->ComputeQuadraticTerms(mFcent_i, mTgyro_i, Rr * nodes[i]->GetAngVelLocal());
++        Fi.segment(i * 6, 3) -= node_multiplier * (nodes[i]->GetRotMat() * (Rr.transpose() * mFcent_i)).eigen();
++        Fi.segment(3 + i * 6, 3) -= node_multiplier * (Rr.transpose() * mTgyro_i).eigen();
+     }
+ 
+ #ifdef BEAM_VERBOSE
+diff --git a/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp b/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp
+index 359f6b8..299903f 100644
+--- a/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp
++++ b/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp
+@@ -1041,17 +1041,18 @@ void ChElementBeamTaperedTimoshenko::ComputeKRMmatricesGlobal(ChMatrixRef H,
+             double node_multiplier_fact_K = 0.5 * length * Kfactor;
+ 
+             ///< current angular velocity of section of node A, in material frame
+-            ChVector3d mWvel_A = this->GetNodeA()->GetAngVelLocal();
++            const ChMatrix33<> RrA(q_refrotA), RrB(q_refrotB);  // node axes -> section axes
++            ChVector3d mWvel_A = RrA * this->GetNodeA()->GetAngVelLocal();
+             ///< current angular acceleration of section of node A, in material frame
+-            ChVector3d mWacc_A = this->GetNodeA()->GetAngAccLocal();
++            ChVector3d mWacc_A = RrA * this->GetNodeA()->GetAngAccLocal();
+             ///< current acceleration of section of node A, in material frame)
+-            ChVector3d mXacc_A = this->GetNodeA()->TransformDirectionParentToLocal(this->GetNodeA()->GetPosDt2());
++            ChVector3d mXacc_A = RrA * this->GetNodeA()->TransformDirectionParentToLocal(this->GetNodeA()->GetPosDt2());
+             ///< current angular velocity of section of node B, in material frame
+-            ChVector3d mWvel_B = this->GetNodeB()->GetAngVelLocal();
++            ChVector3d mWvel_B = RrB * this->GetNodeB()->GetAngVelLocal();
+             ///< current angular acceleration of section of node B, in material frame
+-            ChVector3d mWacc_B = this->GetNodeB()->GetAngAccLocal();
++            ChVector3d mWacc_B = RrB * this->GetNodeB()->GetAngAccLocal();
+             ///< current acceleration of section of node B, in material frame
+-            ChVector3d mXacc_B = this->GetNodeB()->TransformDirectionParentToLocal(this->GetNodeB()->GetPosDt2());
++            ChVector3d mXacc_B = RrB * this->GetNodeB()->TransformDirectionParentToLocal(this->GetNodeB()->GetPosDt2());
+ 
+             if (this->tapered_section->compute_inertia_damping_matrix) {
+                 this->tapered_section->ComputeInertiaDampingMatrix(matr_loc, mWvel_A, mWvel_B);
+@@ -1083,8 +1084,11 @@ void ChElementBeamTaperedTimoshenko::ComputeKRMmatricesGlobal(ChMatrixRef H,
+                 // H.block<3, 3>(stride,   stride  ) += nodes[i]->GetRotMat() * KRi_loc.block<3, 3>(0,0) *
+                 // (nodes[i]->GetRotMat().transpose()); // NOTE: not needed as KRi_loc.block<3, 3>(0,0) is null by
+                 // construction
+-                H.block<3, 3>(stride + 3, stride + 3) += KRi_loc.block<3, 3>(stride + 3, stride + 3);
+-                H.block<3, 3>(stride, stride + 3) += nodes[i]->GetRotMat() * KRi_loc.block<3, 3>(stride, stride + 3);
++                ChMatrix33<> Rr(i == 0 ? q_refrotA : q_refrotB);  // node axes -> section axes
++                H.block<3, 3>(stride + 3, stride + 3) +=
++                    Rr.transpose() * KRi_loc.block<3, 3>(stride + 3, stride + 3) * Rr;
++                H.block<3, 3>(stride, stride + 3) +=
++                    nodes[i]->GetRotMat() * (Rr.transpose() * KRi_loc.block<3, 3>(stride, stride + 3) * Rr);
+                 // H.block<3, 3>(stride+3, stride)   +=                    KRi_loc.block<3, 3>(3,0) *
+                 // (nodes[i]->GetRotMat().transpose()); // NOTE: not needed as KRi_loc.block<3, 3>(3,0) is null by
+                 // construction
+@@ -1114,9 +1118,11 @@ void ChElementBeamTaperedTimoshenko::ComputeKRMmatricesGlobal(ChMatrixRef H,
+                 //   Mloc.block<6, 6>(stride, stride) += sectional_mass * node_multiplier_fact;
+                 // but the more general case needs the rotations, hence:
+                 Mloc.block<3, 3>(stride, stride) += this->M.block<3, 3>(stride, stride) * node_multiplier_fact;
++                ChMatrix33<> Rr(i == 0 ? q_refrotA : q_refrotB);  // node axes -> section axes
+                 Mloc.block<3, 3>(stride + 3, stride + 3) +=
+-                    this->M.block<3, 3>(stride + 3, stride + 3) * node_multiplier_fact;
+-                Mxw = nodes[i]->GetRotMat() * this->M.block<3, 3>(stride, stride + 3) * node_multiplier_fact;
++                    Rr.transpose() * this->M.block<3, 3>(stride + 3, stride + 3) * Rr * node_multiplier_fact;
++                Mxw = nodes[i]->GetRotMat() * (Rr.transpose() * this->M.block<3, 3>(stride, stride + 3) * Rr) *
++                      node_multiplier_fact;
+                 Mloc.block<3, 3>(stride, stride + 3) += Mxw;
+                 Mloc.block<3, 3>(stride + 3, stride) += Mxw.transpose();
+             }
+@@ -1204,13 +1210,13 @@ void ChElementBeamTaperedTimoshenko::ComputeInternalForces(ChVectorDynamic<>& Fi
+     for (int i = 0; i < nodes.size(); ++i) {
+         // int stride = i * 6;
+         if (i == 0) {
+-            this->tapered_section->GetSectionA()->ComputeQuadraticTerms(mFcent_i, mTgyro_i, nodes[i]->GetAngVelLocal());
++            this->tapered_section->GetSectionA()->ComputeQuadraticTerms(mFcent_i, mTgyro_i, ChMatrix33<>(i == 0 ? q_refrotA : q_refrotB) * nodes[i]->GetAngVelLocal());
+         } else {  // i==1
+-            this->tapered_section->GetSectionB()->ComputeQuadraticTerms(mFcent_i, mTgyro_i, nodes[i]->GetAngVelLocal());
++            this->tapered_section->GetSectionB()->ComputeQuadraticTerms(mFcent_i, mTgyro_i, ChMatrix33<>(i == 0 ? q_refrotA : q_refrotB) * nodes[i]->GetAngVelLocal());
+         }
+-        ChQuaternion<> q_i(nodes[i]->GetRot());
+-        Fi.segment(i * 6, 3) -= node_multiplier * (nodes[i]->GetRotMat() * mFcent_i).eigen();
+-        Fi.segment(3 + i * 6, 3) -= node_multiplier * mTgyro_i.eigen();
++        ChMatrix33<> Rr(i == 0 ? q_refrotA : q_refrotB);  // node axes -> section axes
++        Fi.segment(i * 6, 3) -= node_multiplier * (nodes[i]->GetRotMat() * (Rr.transpose() * mFcent_i)).eigen();
++        Fi.segment(3 + i * 6, 3) -= node_multiplier * (Rr.transpose() * mTgyro_i).eigen();
+     }
+ 
+ #ifdef BEAM_VERBOSE
+@@ -1317,14 +1323,14 @@ void ChElementBeamTaperedTimoshenko::ComputeInternalForces(ChVectorDynamic<>& Fi
+             // int stride = i * 6;
+             if (i == 0) {
+                 this->tapered_section->GetSectionA()->ComputeQuadraticTerms(mFcent_i, mTgyro_i,
+-                                                                            nodes[i]->GetAngVelLocal());
++                                                                            ChMatrix33<>(i == 0 ? q_refrotA : q_refrotB) * nodes[i]->GetAngVelLocal());
+             } else {  // i==1
+                 this->tapered_section->GetSectionB()->ComputeQuadraticTerms(mFcent_i, mTgyro_i,
+-                                                                            nodes[i]->GetAngVelLocal());
++                                                                            ChMatrix33<>(i == 0 ? q_refrotA : q_refrotB) * nodes[i]->GetAngVelLocal());
+             }
+-            ChQuaternion<> q_i(nodes[i]->GetRot());
+-            Fi.segment(i * 6, 3) -= node_multiplier * (nodes[i]->GetRotMat() * mFcent_i).eigen();
+-            Fi.segment(3 + i * 6, 3) -= node_multiplier * mTgyro_i.eigen();
++            ChMatrix33<> Rr(i == 0 ? q_refrotA : q_refrotB);  // node axes -> section axes
++            Fi.segment(i * 6, 3) -= node_multiplier * (nodes[i]->GetRotMat() * (Rr.transpose() * mFcent_i)).eigen();
++            Fi.segment(3 + i * 6, 3) -= node_multiplier * (Rr.transpose() * mTgyro_i).eigen();
+         }
+     }
+ 

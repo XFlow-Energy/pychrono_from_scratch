@@ -1,0 +1,164 @@
+fea: beam loads
+
+Loads through ChLoad on beams: distributed loads use two integration points, forces and torques are in world axes, and loads on
+ChElementBeamTaperedTimoshenkoFPM go to both nodes.
+
+Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).
+Chrono main eda8503dd7df4b36c7d4fd31ffe4ca19270b9943 (2026-12-29): not fixed there; the patch applies unchanged (the one change of
+main to ChElementBeamIGA.cpp, 5aa7f757d, is about damping).
+
+diff --git a/src/chrono/fea/ChElementBeamEuler.cpp b/src/chrono/fea/ChElementBeamEuler.cpp
+index 3a0151f..9e22256 100644
+--- a/src/chrono/fea/ChElementBeamEuler.cpp
++++ b/src/chrono/fea/ChElementBeamEuler.cpp
+@@ -1052,19 +1052,31 @@ void ChElementBeamEuler::ComputeNF(const double U,
+ 
+     detJ = GetRestLength() / 2.0;
+ 
+-    Qi(0) = N(0) * F(0);
+-    Qi(1) = N(1) * F(1) + N(6) * F(5);
+-    Qi(2) = N(1) * F(2) - N(6) * F(4);
+-    Qi(3) = N(0) * F(3);
+-    Qi(4) = -N(2) * F(2) + N(8) * F(4);
+-    Qi(5) = N(2) * F(1) + N(8) * F(5);
+-
+-    Qi(6) = N(3) * F(0);
+-    Qi(7) = N(4) * F(1) + N(7) * F(5);
+-    Qi(8) = N(4) * F(2) - N(7) * F(4);
+-    Qi(9) = N(3) * F(3);
+-    Qi(10) = -N(5) * F(2) + N(9) * F(4);
+-    Qi(11) = N(5) * F(1) + N(9) * F(5);
++    // F (force and torque) is given in world axes; the shape functions are written in the element axes.
++    ChMatrix33<> Atoabs(q_element_abs_rot);
++    ChVectorDynamic<> Fel(6);
++    Fel.segment(0, 3) = Atoabs.transpose() * F.segment(0, 3);
++    Fel.segment(3, 3) = Atoabs.transpose() * F.segment(3, 3);
++    ChVectorDynamic<> Qel(12);
++    Qel(0) = N(0) * Fel(0);
++    Qel(1) = N(1) * Fel(1) + N(6) * Fel(5);
++    Qel(2) = N(1) * Fel(2) - N(6) * Fel(4);
++    Qel(3) = N(0) * Fel(3);
++    Qel(4) = -N(2) * Fel(2) + N(8) * Fel(4);
++    Qel(5) = N(2) * Fel(1) + N(8) * Fel(5);
++
++    Qel(6) = N(3) * Fel(0);
++    Qel(7) = N(4) * Fel(1) + N(7) * Fel(5);
++    Qel(8) = N(4) * Fel(2) - N(7) * Fel(4);
++    Qel(9) = N(3) * Fel(3);
++    Qel(10) = -N(5) * Fel(2) + N(9) * Fel(4);
++    Qel(11) = N(5) * Fel(1) + N(9) * Fel(5);
++
++    // Back to the node coordinates: translations in world axes, rotations in the axes of each node.
++    ChMatrix33<> AtolocwelA(GetNodeA()->Frame().GetRot().GetConjugate() * q_element_abs_rot);
++    ChMatrix33<> AtolocwelB(GetNodeB()->Frame().GetRot().GetConjugate() * q_element_abs_rot);
++    std::vector<ChMatrix33<>*> R = {&Atoabs, &AtolocwelA, &Atoabs, &AtolocwelB};
++    ChMatrixCorotation::ComputeCK(Qel, R, 4, Qi);
+ }
+ 
+ void ChElementBeamEuler::ComputeNF(const double U,
+diff --git a/src/chrono/fea/ChElementBeamIGA.cpp b/src/chrono/fea/ChElementBeamIGA.cpp
+index f8d693e..91dfbff 100644
+--- a/src/chrono/fea/ChElementBeamIGA.cpp
++++ b/src/chrono/fea/ChElementBeamIGA.cpp
+@@ -759,9 +759,9 @@ void ChElementBeamIGA::ComputeNF(const double U,
+         Qi(stride + 0) = N(i) * F(0);
+         Qi(stride + 1) = N(i) * F(1);
+         Qi(stride + 2) = N(i) * F(2);
+-        Qi(stride + 3) = N(i) * F(3);
+-        Qi(stride + 4) = N(i) * F(4);
+-        Qi(stride + 5) = N(i) * F(5);
++        // the torque is given in world axes, the rotation coordinates of a node are in its own axes
++        ChVector3d torque_loc = nodes[i]->TransformDirectionParentToLocal(ChVector3d(F(3), F(4), F(5)));
++        Qi.segment(stride + 3, 3) = N(i) * torque_loc.eigen();
+     }
+ }
+ 
+diff --git a/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp b/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp
+index 299903f..b6aba88 100644
+--- a/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp
++++ b/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp
+@@ -1693,7 +1693,18 @@ void ChElementBeamTaperedTimoshenko::ComputeNF(const double U,
+     // ---> detJ = dx/Deta = L/2.;
+     detJ = this->GetRestLength() / 2.0;
+ 
+-    Qi = N.transpose() * F;
++    // F (force and torque) is given in world axes; the shape functions are written in the element axes.
++    ChMatrix33<> Atoabs(q_element_abs_rot);
++    ChVectorDynamic<> Fel(6);
++    Fel.segment(0, 3) = Atoabs.transpose() * F.segment(0, 3);
++    Fel.segment(3, 3) = Atoabs.transpose() * F.segment(3, 3);
++    ChVectorDynamic<> Qel = N.transpose() * Fel;
++
++    // Back to the node coordinates: translations in world axes, rotations in the axes of each node.
++    ChMatrix33<> AtolocwelA(GetNodeA()->Frame().GetRot().GetConjugate() * q_element_abs_rot);
++    ChMatrix33<> AtolocwelB(GetNodeB()->Frame().GetRot().GetConjugate() * q_element_abs_rot);
++    std::vector<ChMatrix33<>*> R = {&Atoabs, &AtolocwelA, &Atoabs, &AtolocwelB};
++    ChMatrixCorotation::ComputeCK(Qel, R, 4, Qi);
+ }
+ 
+ void ChElementBeamTaperedTimoshenko::ComputeNF(const double U,
+diff --git a/src/chrono/fea/ChElementBeamTaperedTimoshenkoFPM.cpp b/src/chrono/fea/ChElementBeamTaperedTimoshenkoFPM.cpp
+index 59a1556..65d0490 100644
+--- a/src/chrono/fea/ChElementBeamTaperedTimoshenkoFPM.cpp
++++ b/src/chrono/fea/ChElementBeamTaperedTimoshenkoFPM.cpp
+@@ -432,18 +432,19 @@ void ChElementBeamTaperedTimoshenkoFPM::ComputeNF(const double U,
+                                                   ChVectorDynamic<>* state_x,
+                                                   ChVectorDynamic<>* state_w) {
+     ShapeFunctionGroupFPM NxBx;
+-    // the shape function matrix
+-    ChMatrixNM<double, 6, 12> Nx;
+-
+-    double eta = -1;
+-    ShapeFunctionsTimoshenkoFPM(NxBx, eta);
+-    Nx = std::get<0>(NxBx);
+-    Qi.head(6) = Nx.transpose() * F;
+-
+-    eta = 1;
+-    ShapeFunctionsTimoshenkoFPM(NxBx, eta);
+-    Nx = std::get<0>(NxBx);
+-    Qi.tail(6) = Nx.transpose() * F;
++    ShapeFunctionsTimoshenkoFPM(NxBx, U);
++    // F (force and torque) is given in world axes; the shape functions are written in the element axes.
++    ChMatrix33<> Atoabs(q_element_abs_rot);
++    ChVectorDynamic<> Fel(6);
++    Fel.segment(0, 3) = Atoabs.transpose() * F.segment(0, 3);
++    Fel.segment(3, 3) = Atoabs.transpose() * F.segment(3, 3);
++    ChVectorDynamic<> Qel = std::get<0>(NxBx).transpose() * Fel;
++
++    // Back to the node coordinates: translations in world axes, rotations in the axes of each node.
++    ChMatrix33<> AtolocwelA(GetNodeA()->Frame().GetRot().GetConjugate() * q_element_abs_rot);
++    ChMatrix33<> AtolocwelB(GetNodeB()->Frame().GetRot().GetConjugate() * q_element_abs_rot);
++    std::vector<ChMatrix33<>*> R = {&Atoabs, &AtolocwelA, &Atoabs, &AtolocwelB};
++    ChMatrixCorotation::ComputeCK(Qel, R, 4, Qi);
+ 
+     // eta = 2*x/L;
+     // ---> Deta/dx = 2./L;
+diff --git a/src/chrono/fea/ChLoadsBeam.h b/src/chrono/fea/ChLoadsBeam.h
+index 77d6757..caf7c2b 100644
+--- a/src/chrono/fea/ChLoadsBeam.h
++++ b/src/chrono/fea/ChLoadsBeam.h
+@@ -53,6 +53,7 @@ class ChLoaderBeamWrench : public ChLoaderUatomic {
+     // This is the function that you have to implement. It should return the
+     // load at U. For Euler beams, loads are expected as 6-rows vectors, containing
+     // a wrench: forceX, forceY, forceZ, torqueX, torqueY, torqueZ.
++    // Force and torque are given in the absolute reference frame.
+     virtual void ComputeF(double U,                    ///< parametric coordinate in line
+                           ChVectorDynamic<>& F,        ///< result vector, size = field dim of loadable
+                           ChVectorDynamic<>* state_x,  ///< if != 0, update state (pos. part) to this, then evaluate F
+@@ -110,6 +111,7 @@ class ChLoaderBeamWrenchDistributed : public ChLoaderUdistributed {
+     // This is the function that you have to implement. It should return the
+     // load at U. For Euler beams, loads are expected as 6-rows vectors, containing
+     // a wrench: forceX, forceY, forceZ, torqueX, torqueY, torqueZ.
++    // Force and torque are given in the absolute reference frame.
+     virtual void ComputeF(double U,                    ///< parametric coordinate in line
+                           ChVectorDynamic<>& F,        ///< result vector, size = field dim of loadable
+                           ChVectorDynamic<>* state_x,  ///< if != 0, update state (pos. part) to this, then evaluate F
+@@ -119,7 +121,7 @@ class ChLoaderBeamWrenchDistributed : public ChLoaderUdistributed {
+         F.segment(3, 3) = this->torqueperunit.eigen();  // load, torque part
+     }
+ 
+-    virtual int GetIntegrationPointsU() { return 1; }
++    virtual int GetIntegrationPointsU() { return 2; }
+ 
+     /// Set force per unit length (ex. [N/m] )
+     void SetForcePerUnit(const ChVector3d& mf) { this->forceperunit = mf; }

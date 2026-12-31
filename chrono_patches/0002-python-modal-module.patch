@@ -1,8 +1,15 @@
+python: modal module
+
+Python: the modal module, with ChCmsAssembly and Chrono's eigensolvers. Interface only.
+
+Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).
+Chrono main eda8503dd7df4b36c7d4fd31ffe4ca19270b9943 (2026-12-29): main has no such change; the patch applies there unchanged.
+
 diff --git a/src/chrono_swig/chrono_python/CMakeLists.txt b/src/chrono_swig/chrono_python/CMakeLists.txt
-index 173b549..fe54783 100644
+index c9f7d20..ad458f9 100644
 --- a/src/chrono_swig/chrono_python/CMakeLists.txt
 +++ b/src/chrono_swig/chrono_python/CMakeLists.txt
-@@ -1279,3 +1279,49 @@ if(MULTI_CONFIG)
+@@ -1473,3 +1473,49 @@ if(MULTI_CONFIG)
    message(STATUS "Above, \$<CONFIG> represents the current build configuration (Release, Debug, RelWithDebInfo, MinSizeRel)")
  endif()
  message(STATUS "")
@@ -76,6 +83,7 @@ index 0000000..380294d
 +%include "chrono_swig/interface/modal/ChModuleModal.i"
 diff --git a/src/chrono_swig/interface/modal/ChModuleModal.i b/src/chrono_swig/interface/modal/ChModuleModal.i
 new file mode 100644
+index 0000000..95589cc
 --- /dev/null
 +++ b/src/chrono_swig/interface/modal/ChModuleModal.i
 @@ -0,0 +1,137 @@

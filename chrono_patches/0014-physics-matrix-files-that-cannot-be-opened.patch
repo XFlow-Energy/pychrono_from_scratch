@@ -1,0 +1,62 @@
+physics: matrix files that cannot be opened
+
+WriteSystemMatrices throws when a file cannot be opened.
+
+Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).
+Chrono main eda8503dd7df4b36c7d4fd31ffe4ca19270b9943 (2026-12-29): not fixed there; the patch applies unchanged.
+
+diff --git a/src/chrono/physics/ChSystem.cpp b/src/chrono/physics/ChSystem.cpp
+index 823abfe..41cec0d 100644
+--- a/src/chrono/physics/ChSystem.cpp
++++ b/src/chrono/physics/ChSystem.cpp
+@@ -1492,6 +1492,8 @@ void ChSystem::WriteSystemMatrices(bool save_M, bool save_K, bool save_R, bool s
+         ChSparseMatrix mM;
+         this->GetMassMatrix(mM);
+         std::ofstream file_M(path + "_M.dat");
++        if (!file_M)
++            throw std::runtime_error("WriteSystemMatrices: cannot open " + path + "_M.dat");
+         file_M << std::setprecision(12) << std::scientific;
+         StreamOut(mM, file_M, one_indexed);
+     }
+@@ -1499,6 +1501,8 @@ void ChSystem::WriteSystemMatrices(bool save_M, bool save_K, bool save_R, bool s
+         ChSparseMatrix mK;
+         this->GetStiffnessMatrix(mK);
+         std::ofstream file_K(path + "_K.dat");
++        if (!file_K)
++            throw std::runtime_error("WriteSystemMatrices: cannot open " + path + "_K.dat");
+         file_K << std::setprecision(12) << std::scientific;
+         StreamOut(mK, file_K, one_indexed);
+     }
+@@ -1506,6 +1510,8 @@ void ChSystem::WriteSystemMatrices(bool save_M, bool save_K, bool save_R, bool s
+         ChSparseMatrix mR;
+         this->GetDampingMatrix(mR);
+         std::ofstream file_R(path + "_R.dat");
++        if (!file_R)
++            throw std::runtime_error("WriteSystemMatrices: cannot open " + path + "_R.dat");
+         file_R << std::setprecision(12) << std::scientific;
+         StreamOut(mR, file_R, one_indexed);
+     }
+@@ -1513,6 +1519,8 @@ void ChSystem::WriteSystemMatrices(bool save_M, bool save_K, bool save_R, bool s
+         ChSparseMatrix mCq;
+         this->GetConstraintJacobianMatrix(mCq);
+         std::ofstream file_Cq(path + "_Cq.dat");
++        if (!file_Cq)
++            throw std::runtime_error("WriteSystemMatrices: cannot open " + path + "_Cq.dat");
+         file_Cq << std::setprecision(12) << std::scientific;
+         StreamOut(mCq, file_Cq, one_indexed);
+     }
+diff --git a/src/chrono/physics/ChSystem.h b/src/chrono/physics/ChSystem.h
+index 3bc139d..cbc9c24 100644
+--- a/src/chrono/physics/ChSystem.h
++++ b/src/chrono/physics/ChSystem.h
+@@ -662,8 +662,8 @@ class ChApi ChSystem : public ChIntegrableIIorder {
+ 
+     /// Write the mass (M), damping (R), stiffness (K), and constraint Jacobian (Cq) matrices at current configuration.
+     /// These can be used for linearized motion, modal analysis, buckling analysis, etc.
+-    /// The sparse matrices are saved in COO format in 'path' folder according to the naming:
+-    /// solve_M.dat solve_K.dat solve_R.dat, and solve_Cq.dat.
++    /// The sparse matrices are saved in COO format in [path]_M.dat [path]_K.dat [path]_R.dat, and [path]_Cq.dat.
++    /// An exception is thrown if one of the files cannot be opened.
+     /// By default, uses 1-based indices (as in Matlab).
+     void WriteSystemMatrices(bool save_M, bool save_K, bool save_R, bool save_Cq, const std::string& path, bool one_indexed = true);
+ 

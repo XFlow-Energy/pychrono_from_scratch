@@ -1,0 +1,78 @@
+fea: shear centre measured from the node line
+
+Shear centre: its offset is measured from the node line, as documented, and not from the centroid. Tapered Timoshenko, the section forces
+of the Euler beam, the full section matrix of IGA beams. Nothing changes where the centroid offset is 0.
+
+Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).
+Chrono main eda8503dd7df4b36c7d4fd31ffe4ca19270b9943 (2026-12-29): not fixed there; the files it changes are as in beta.3 and the
+patch applies unchanged.
+
+diff --git a/src/chrono/fea/ChBeamSectionCosserat.cpp b/src/chrono/fea/ChBeamSectionCosserat.cpp
+index 00edc37..b969988 100644
+--- a/src/chrono/fea/ChBeamSectionCosserat.cpp
++++ b/src/chrono/fea/ChBeamSectionCosserat.cpp
+@@ -326,11 +326,12 @@ void ChElasticityCosseratAdvancedGenericFPM::ComputeTransformMatrix() {
+     Tc(1, 3) = -Cz;
+     Tc(2, 3) = Cy;
+ 
+-    // In case the Shear center is offset to the centerline:
++    // In case the Shear center is offset to the centerline. Tc already carries the torsion terms up to the elastic
++    // center, so only the remaining distance is applied here:
+     ChMatrix66d Ts;
+     Ts.setIdentity();
+-    Ts(1, 3) = -Sz;
+-    Ts(2, 3) = Sy;
++    Ts(1, 3) = -(Sz - Cz);
++    Ts(2, 3) = Sy - Cy;
+ 
+     this->T = RotA * Ts * Tc;
+ }
+diff --git a/src/chrono/fea/ChElementBeamEuler.cpp b/src/chrono/fea/ChElementBeamEuler.cpp
+index 49853b2..3c6c856 100644
+--- a/src/chrono/fea/ChElementBeamEuler.cpp
++++ b/src/chrono/fea/ChElementBeamEuler.cpp
+@@ -906,8 +906,6 @@ void ChElementBeamEuler::EvaluateSectionForceTorque(const double eta, ChVector3d
+     TcA.setIdentity();
+     TcA(0, 4) = Cz;
+     TcA(0, 5) = -Cy;
+-    TcA(1, 3) = -Cz;
+-    TcA(2, 3) = Cy;
+     ChMatrixNM<double, 12, 12> Tc;
+     Tc.setIdentity();
+     Tc.block<6, 6>(0, 0) = TcA;
+diff --git a/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp b/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp
+index b1c37ea..359f6b8 100644
+--- a/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp
++++ b/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp
+@@ -426,11 +426,12 @@ void ChElementBeamTaperedTimoshenko::ComputeTransformMatrix() {
+     Tc.block<6, 6>(6, 6) = Tc2 * Rc;
+ 
+     // In case the section has a shear center displacement:
+-    // The shear center offset is respect to the centerline of beam element.
+-    /*Sy1 = Sy1 - Cy1;  // Unnecessary to do this subtraction
++    // The shear center offset is respect to the centerline of beam element. Tc already carries the torsion terms
++    // up to the elastic center, so only the remaining distance is applied below.
++    Sy1 = Sy1 - Cy1;
+     Sz1 = Sz1 - Cz1;
+     Sy2 = Sy2 - Cy2;
+-    Sz2 = Sz2 - Cz2;*/
++    Sz2 = Sz2 - Cz2;
+     double dSy = Sy1 - Sy2;
+     double dSz = Sz1 - Sz2;
+ 
+@@ -488,11 +489,12 @@ void ChElementBeamTaperedTimoshenko::ComputeTransformMatrixAtPoint(ChMatrixDynam
+ 
+     // double L = this->length;
+ 
+-    // The shear center offset is respect to the centerline of beam element.
+-    /*Sy1 = Sy1 - Cy1;  // Unnecessary to do this subtraction
++    // The shear center offset is respect to the centerline of beam element. Tc already carries the torsion terms
++    // up to the elastic center, so only the remaining distance is applied below.
++    Sy1 = Sy1 - Cy1;
+     Sz1 = Sz1 - Cz1;
+     Sy2 = Sy2 - Cy2;
+-    Sz2 = Sz2 - Cz2;*/
++    Sz2 = Sz2 - Cz2;
+ 
+     // calculate the orientation angle and centers by linear interpolation
+     double Nx1 = (1. / 2.) * (1 - eta);

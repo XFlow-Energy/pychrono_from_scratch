@@ -1,0 +1,38 @@
+fea: damping setters of Timoshenko sections
+
+SetRayleighDampingAlpha and SetRayleighDampingBeta work on Timoshenko sections. SetRayleighDamping(DampingCoefficients) is unchanged.
+
+Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).
+Chrono main eda8503dd7df4b36c7d4fd31ffe4ca19270b9943 (2026-12-29): not fixed there; the files it changes are as in beta.3 and the
+patch applies unchanged.
+
+diff --git a/src/chrono/fea/ChBeamSectionTaperedTimoshenko.h b/src/chrono/fea/ChBeamSectionTaperedTimoshenko.h
+index dae4f29..17b0c58 100644
+--- a/src/chrono/fea/ChBeamSectionTaperedTimoshenko.h
++++ b/src/chrono/fea/ChBeamSectionTaperedTimoshenko.h
+@@ -178,6 +178,25 @@ class ChApi ChBeamSectionTimoshenkoAdvancedGeneric : public ChBeamSectionRayleig
+     ///  Gets the damping parameters of section.
+     virtual DampingCoefficients GetRayleighDamping() const { return this->rdamping_coeff; }
+ 
++    /// Set the "alpha" Rayleigh damping ratio, the mass-proportional structural damping in: R = alpha*M + beta*K
++    virtual void SetRayleighDampingAlpha(double malpha) override {
++        ChBeamSectionEuler::SetRayleighDampingAlpha(malpha);
++        this->rdamping_coeff.alpha = malpha;
++    }
++
++    /// Set the "beta" Rayleigh damping ratio, the stiffness-proportional structural damping in: R = alpha*M + beta*K.
++    /// The same value is used in all directions (the damping parameters of this section are square roots of beta).
++    virtual void SetRayleighDampingBeta(double mbeta) override {
++        ChBeamSectionEuler::SetRayleighDampingBeta(mbeta);
++        this->rdamping_coeff.bx = this->rdamping_coeff.by = this->rdamping_coeff.bz = this->rdamping_coeff.bt = std::sqrt(mbeta);
++    }
++
++    /// Set both beta and alpha coefficients in Rayleigh damping model: R = alpha*M + beta*K.
++    virtual void SetRayleighDamping(double mbeta, double malpha = 0) override {
++        SetRayleighDampingBeta(mbeta);
++        SetRayleighDampingAlpha(malpha);
++    }
++
+     /// Set the Jyy Jzz Jyz components of the sectional inertia per unit length,
+     /// in centerline reference, measured along centerline main axes.
+     /// These are defined as:

@@ -1,0 +1,46 @@
+physics: tangent stiffness of ChLinkMate constraints, body 2
+
+ChLinkMateGeneric::LoadKRMMatrices turns the torque rows of the second body into that body's axes on the wrong side, so the stiffness
+a link reports with SetUseTangentStiffness(true) is wrong when the second body is turned against the world. Joints that leave a
+translation free (prismatic, for one) can then give wrong results, natural frequencies included. For welds, spherical and revolute
+joints the frequencies and converged solutions are as a rule the same and only the matrix and the Newton iterations differ. Nothing
+changes while the tangent stiffness of links is off, which is the default.
+
+Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).
+Chrono main eda8503dd7df4b36c7d4fd31ffe4ca19270b9943 (2026-12-29): not fixed there; the files it changes are as in beta.3 and the
+patch applies unchanged.
+
+diff --git a/src/chrono/physics/ChLinkMate.cpp b/src/chrono/physics/ChLinkMate.cpp
+index 6509b00..7a49194 100644
+--- a/src/chrono/physics/ChLinkMate.cpp
++++ b/src/chrono/physics/ChLinkMate.cpp
+@@ -334,7 +334,7 @@ void ChLinkMateGeneric::LoadKRMMatrices(double Kfactor, double Rfactor, double M
+             (-0.25 * TensorProduct(gamma_m, v_F1_F2) -
+              0.25 * ChStarMatrix33<>(gamma_m) * (s_F1_F2_mat + ChStarMatrix33<>(v_F1_F2))) *
+             R_F1_W.transpose();
+-        ChMatrix33<> R_F2_W_cross_gamma_f_times_R_B2_F2 = R_F2_W_cross_gamma_f * R_W_F2 * R_B2_W;
++        ChMatrix33<> R_W_B2_times_R_F2_W_cross_gamma_f = R_B2_W.transpose() * R_F2_W_cross_gamma_f * R_W_F2;
+ 
+         // Populate Kc
+         this->Kmatr->GetMatrix().block<3, 3>(0, 9) = -R_F2_W_cross_gamma_f * R_W_F2 * R_B2_W;
+@@ -353,16 +353,16 @@ void ChLinkMateGeneric::LoadKRMMatrices(double Kfactor, double Rfactor, double M
+ 
+         this->Kmatr->GetMatrix().block<3, 3>(6, 9) = R_F2_W_cross_gamma_f * R_W_F2 * R_B2_W;
+ 
+-        this->Kmatr->GetMatrix().block<3, 3>(9, 0) = R_F2_W_cross_gamma_f_times_R_B2_F2;
++        this->Kmatr->GetMatrix().block<3, 3>(9, 0) = R_W_B2_times_R_F2_W_cross_gamma_f;
+ 
+-        this->Kmatr->GetMatrix().block<3, 3>(9, 3) = -R_F2_W_cross_gamma_f_times_R_B2_F2 * R_B1_W * rtilde_F1_B1
++        this->Kmatr->GetMatrix().block<3, 3>(9, 3) = -R_W_B2_times_R_F2_W_cross_gamma_f * R_B1_W * rtilde_F1_B1
+                                                  // stabilization part
+                                                  - R_B2_W.transpose() * R_F2_W_times_G_times_R_W_F1 * R_B1_W;
+ 
+-        this->Kmatr->GetMatrix().block<3, 3>(9, 6) = -R_F2_W_cross_gamma_f_times_R_B2_F2;
++        this->Kmatr->GetMatrix().block<3, 3>(9, 6) = -R_W_B2_times_R_F2_W_cross_gamma_f;
+ 
+         this->Kmatr->GetMatrix().block<3, 3>(9, 9) =
+-            R_F2_W_cross_gamma_f_times_R_B2_F2 * R_B2_W * ChStarMatrix33<>(r12_B2 + r_F2_B2)
++            R_W_B2_times_R_F2_W_cross_gamma_f * R_B2_W * ChStarMatrix33<>(r12_B2 + r_F2_B2)
+             // stabilization part
+             + R_B2_W.transpose() * R_F2_W_times_G_times_R_W_F1 * R_B2_W;
+ 

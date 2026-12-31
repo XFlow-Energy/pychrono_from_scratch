@@ -1,0 +1,19 @@
+physics: redundant constraints
+
+RemoveRedundantConstraints loads the Jacobians before it looks for redundant rows.
+
+Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).
+Chrono main eda8503dd7df4b36c7d4fd31ffe4ca19270b9943 (2026-12-29): not fixed there; the patch applies unchanged.
+
+diff --git a/src/chrono/physics/ChSystem.cpp b/src/chrono/physics/ChSystem.cpp
+index 04caef0..823abfe 100644
+--- a/src/chrono/physics/ChSystem.cpp
++++ b/src/chrono/physics/ChSystem.cpp
+@@ -1524,6 +1524,7 @@ unsigned int ChSystem::RemoveRedundantConstraints(bool remove_links, double qr_t
+     Setup();
+     Update(UpdateFlags::UPDATE_ALL & ~UpdateFlags::VISUAL_ASSETS);
+     DescriptorPrepareInject();
++    LoadConstraintJacobians();
+ 
+     ChSparseMatrix Cq;
+     Cq.resize(descriptor->CountActiveConstraints(), descriptor->CountActiveVariables());

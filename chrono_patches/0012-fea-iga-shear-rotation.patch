@@ -1,0 +1,85 @@
+fea: IGA shear rotation
+
+SetShearRotation of the IGA beam sections. Nothing changes with an angle of 0.
+
+Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).
+Chrono main eda8503dd7df4b36c7d4fd31ffe4ca19270b9943 (2026-12-29): not fixed there; the files it changes are as in beta.3 and the
+patch applies unchanged.
+
+diff --git a/src/chrono/fea/ChBeamSectionCosserat.cpp b/src/chrono/fea/ChBeamSectionCosserat.cpp
+index b969988..b4728ce 100644
+--- a/src/chrono/fea/ChBeamSectionCosserat.cpp
++++ b/src/chrono/fea/ChBeamSectionCosserat.cpp
+@@ -168,10 +168,10 @@ void ChElasticityCosseratAdvanced::ComputeStress(ChVector3d& stress_n,
+     double KszGA = Ks_z * G * A;
+     double s11 = KsyGA * std::pow(cos_beta, 2.) + KszGA * std::pow(sin_beta, 2.);
+     double s22 = KsyGA * std::pow(sin_beta, 2.) + KszGA * std::pow(cos_beta, 2.);  // ..+s_loc_12*sin(beta)*cos(beta);
+-    double s33 = G * J + Sz * Sz * KsyGA + Sy * Sy * KszGA;
+-    double s12 = (KszGA - KsyGA) * sin_beta * cos_beta;
+-    double s13 = Sy * KszGA * sin_beta - Sz * KsyGA * cos_beta;
+-    double s23 = Sy * KszGA * cos_beta + Sz * KsyGA * sin_beta;
++    double s12 = (KsyGA - KszGA) * sin_beta * cos_beta;
++    double s13 = Sy * s12 - Sz * s11;
++    double s23 = Sy * s22 - Sz * s12;
++    double s33 = G * J + Sy * s23 - Sz * s13;
+     stress_n.y() = s11 * strain_n.y() + s12 * strain_n.z() + s13 * strain_m.x();
+     stress_n.z() = s12 * strain_n.y() + s22 * strain_n.z() + s23 * strain_m.x();
+     stress_m.x() = s13 * strain_n.y() + s23 * strain_n.z() + s33 * strain_m.x();
+@@ -195,10 +195,10 @@ void ChElasticityCosseratAdvanced::ComputeStiffnessMatrix(ChMatrix66d& K,
+     double KszGA = Ks_z * G * A;
+     double s11 = KsyGA * std::pow(cos_beta, 2.) + KszGA * std::pow(sin_beta, 2.);
+     double s22 = KsyGA * std::pow(sin_beta, 2.) + KszGA * std::pow(cos_beta, 2.);  // ..+s_loc_12*sin(beta)*cos(beta);
+-    double s33 = G * J + Sz * Sz * KsyGA + Sy * Sy * KszGA;
+-    double s12 = (KszGA - KsyGA) * sin_beta * cos_beta;
+-    double s13 = Sy * KszGA * sin_beta - Sz * KsyGA * cos_beta;
+-    double s23 = Sy * KszGA * cos_beta + Sz * KsyGA * sin_beta;
++    double s12 = (KsyGA - KszGA) * sin_beta * cos_beta;
++    double s13 = Sy * s12 - Sz * s11;
++    double s23 = Sy * s22 - Sz * s12;
++    double s33 = G * J + Sy * s23 - Sz * s13;
+ 
+     K(0, 0) = a11;
+     K(0, 4) = a12;
+@@ -243,10 +243,10 @@ void ChElasticityCosseratAdvancedGeneric::ComputeStress(ChVector3d& stress_n,
+     double KszGA = this->Hzz;
+     double s11 = KsyGA * std::pow(cos_beta, 2.) + KszGA * std::pow(sin_beta, 2.);
+     double s22 = KsyGA * std::pow(sin_beta, 2.) + KszGA * std::pow(cos_beta, 2.);  // ..+s_loc_12*sin(beta)*cos(beta);
+-    double s33 = this->Txx + Sz * Sz * KsyGA + Sy * Sy * KszGA;
+-    double s12 = (KszGA - KsyGA) * sin_beta * cos_beta;
+-    double s13 = Sy * KszGA * sin_beta - Sz * KsyGA * cos_beta;
+-    double s23 = Sy * KszGA * cos_beta + Sz * KsyGA * sin_beta;
++    double s12 = (KsyGA - KszGA) * sin_beta * cos_beta;
++    double s13 = Sy * s12 - Sz * s11;
++    double s23 = Sy * s22 - Sz * s12;
++    double s33 = this->Txx + Sy * s23 - Sz * s13;
+     stress_n.y() = s11 * strain_n.y() + s12 * strain_n.z() + s13 * strain_m.x();
+     stress_n.z() = s12 * strain_n.y() + s22 * strain_n.z() + s23 * strain_m.x();
+     stress_m.x() = s13 * strain_n.y() + s23 * strain_n.z() + s33 * strain_m.x();
+@@ -270,10 +270,10 @@ void ChElasticityCosseratAdvancedGeneric::ComputeStiffnessMatrix(ChMatrix66d& K,
+     double KszGA = this->Hzz;
+     double s11 = KsyGA * std::pow(cos_beta, 2.) + KszGA * std::pow(sin_beta, 2.);
+     double s22 = KsyGA * std::pow(sin_beta, 2.) + KszGA * std::pow(cos_beta, 2.);  // ..+s_loc_12*sin(beta)*cos(beta);
+-    double s33 = this->Txx + Sz * Sz * KsyGA + Sy * Sy * KszGA;
+-    double s12 = (KszGA - KsyGA) * sin_beta * cos_beta;
+-    double s13 = Sy * KszGA * sin_beta - Sz * KsyGA * cos_beta;
+-    double s23 = Sy * KszGA * cos_beta + Sz * KsyGA * sin_beta;
++    double s12 = (KsyGA - KszGA) * sin_beta * cos_beta;
++    double s13 = Sy * s12 - Sz * s11;
++    double s23 = Sy * s22 - Sz * s12;
++    double s33 = this->Txx + Sy * s23 - Sz * s13;
+ 
+     K(0, 0) = a11;
+     K(0, 4) = a12;
+@@ -312,9 +312,9 @@ void ChElasticityCosseratAdvancedGenericFPM::ComputeTransformMatrix() {
+     ChMatrix66d RotA;
+     RotA.setZero();
+     RotA.row(0) << RotsectA(0, 0), 0, 0, 0, RotsectA(0, 1), RotsectA(0, 2);
+-    RotA.row(1) << 0, RotShearA(0, 0), RotShearA(0, 1), RotShearA(0, 2), 0, 0;
+-    RotA.row(2) << 0, RotShearA(1, 0), RotShearA(1, 1), RotShearA(1, 2), 0, 0;
+-    RotA.row(3) << 0, RotShearA(2, 0), RotShearA(2, 1), RotShearA(2, 2), 0, 0;
++    RotA.row(1) << 0, RotShearA(1, 1), RotShearA(1, 2), RotShearA(1, 0), 0, 0;
++    RotA.row(2) << 0, RotShearA(2, 1), RotShearA(2, 2), RotShearA(2, 0), 0, 0;
++    RotA.row(3) << 0, RotShearA(0, 1), RotShearA(0, 2), RotShearA(0, 0), 0, 0;
+     RotA.row(4) << RotsectA(1, 0), 0, 0, 0, RotsectA(1, 1), RotsectA(1, 2);
+     RotA.row(5) << RotsectA(2, 0), 0, 0, 0, RotsectA(2, 1), RotsectA(2, 2);
+ 

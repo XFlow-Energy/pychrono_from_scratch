@@ -1,0 +1,60 @@
+fea: beam reference axes
+
+The reference axes of a beam between existing nodes follow the Y direction given to BuildBeam. Nothing changes where the nodes carry the
+section axes.
+
+Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).
+Chrono main eda8503dd7df4b36c7d4fd31ffe4ca19270b9943 (2026-12-29): not fixed there; the files it changes are as in beta.3 and the
+patch applies unchanged.
+
+diff --git a/src/chrono/fea/ChElementBeamEuler.cpp b/src/chrono/fea/ChElementBeamEuler.cpp
+index 9e22256..c48c589 100644
+--- a/src/chrono/fea/ChElementBeamEuler.cpp
++++ b/src/chrono/fea/ChElementBeamEuler.cpp
+@@ -454,8 +454,10 @@ void ChElementBeamEuler::SetupInitial(ChSystem* system) {
+     // Compute initial rotation
+     ChMatrix33<> A0;
+     ChVector3d mXele = nodes[1]->GetX0().GetPos() - nodes[0]->GetX0().GetPos();
+-    ChVector3d myele =
+-        (nodes[0]->GetX0().GetRotMat().GetAxisY() + nodes[1]->GetX0().GetRotMat().GetAxisY()).GetNormalized();
++    // Y axis of the element, removing the effect of the reference rotations of the nodes (as in UpdateRotation)
++    ChVector3d myele = (nodes[0]->GetX0().GetRot().Rotate(q_refrotA.RotateBack(ChVector3d(0, 1, 0))) +
++                        nodes[1]->GetX0().GetRot().Rotate(q_refrotB.RotateBack(ChVector3d(0, 1, 0))))
++                           .GetNormalized();
+     A0.SetFromAxisX(mXele, myele);
+     q_element_ref_rot = A0.GetQuaternion();
+ 
+diff --git a/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp b/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp
+index b6aba88..5f4476f 100644
+--- a/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp
++++ b/src/chrono/fea/ChElementBeamTaperedTimoshenko.cpp
+@@ -931,8 +931,10 @@ void ChElementBeamTaperedTimoshenko::SetupInitial(ChSystem* system) {
+     // Compute initial rotation
+     ChMatrix33<> A0;
+     ChVector3d mXele = nodes[1]->GetX0().GetPos() - nodes[0]->GetX0().GetPos();
+-    ChVector3d myele =
+-        (nodes[0]->GetX0().GetRotMat().GetAxisY() + nodes[1]->GetX0().GetRotMat().GetAxisY()).GetNormalized();
++    // Y axis of the element, removing the effect of the reference rotations of the nodes (as in UpdateRotation)
++    ChVector3d myele = (nodes[0]->GetX0().GetRot().Rotate(q_refrotA.RotateBack(ChVector3d(0, 1, 0))) +
++                        nodes[1]->GetX0().GetRot().Rotate(q_refrotB.RotateBack(ChVector3d(0, 1, 0))))
++                           .GetNormalized();
+     A0.SetFromAxisX(mXele, myele);
+     q_element_ref_rot = A0.GetQuaternion();
+ 
+diff --git a/src/chrono/fea/ChElementBeamTaperedTimoshenkoFPM.cpp b/src/chrono/fea/ChElementBeamTaperedTimoshenkoFPM.cpp
+index 65d0490..1cc996c 100644
+--- a/src/chrono/fea/ChElementBeamTaperedTimoshenkoFPM.cpp
++++ b/src/chrono/fea/ChElementBeamTaperedTimoshenkoFPM.cpp
+@@ -314,8 +314,10 @@ void ChElementBeamTaperedTimoshenkoFPM::SetupInitial(ChSystem* system) {
+     // Compute initial rotation
+     ChMatrix33<> A0;
+     ChVector3d mXele = nodes[1]->GetX0().GetPos() - nodes[0]->GetX0().GetPos();
+-    ChVector3d myele =
+-        (nodes[0]->GetX0().GetRotMat().GetAxisY() + nodes[1]->GetX0().GetRotMat().GetAxisY()).GetNormalized();
++    // Y axis of the element, removing the effect of the reference rotations of the nodes (as in UpdateRotation)
++    ChVector3d myele = (nodes[0]->GetX0().GetRot().Rotate(q_refrotA.RotateBack(ChVector3d(0, 1, 0))) +
++                        nodes[1]->GetX0().GetRot().Rotate(q_refrotB.RotateBack(ChVector3d(0, 1, 0))))
++                           .GetNormalized();
+     A0.SetFromAxisX(mXele, myele);
+     q_element_ref_rot = A0.GetQuaternion();
+ 

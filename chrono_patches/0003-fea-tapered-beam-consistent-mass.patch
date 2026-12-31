@@ -1,0 +1,76 @@
+fea: tapered beam consistent mass
+
+The consistent mass matrix of the tapered Timoshenko beam. (1) The averages of signed first mass moments keep their sign; the former patch
+0003 did this in one of the two averages. (2) Stiffnesses are turned to the mass axes as a tensor. (3) The shear factors are those of the
+elastic axes. Without (2) and (3), a section with the larger rotary inertia about Y gets the factors of the wrong axis, and turning a section
+by 90 degrees changes its frequencies. Never extend (1) to the second average without (3): an ordinary model can then get 0 Hz.
+
+Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).
+Chrono main eda8503dd7df4b36c7d4fd31ffe4ca19270b9943 (2026-12-29): not fixed there; the files it changes are as in beta.3 and the
+patch applies unchanged.
+
+diff --git a/src/chrono/fea/ChBeamSectionTaperedTimoshenko.cpp b/src/chrono/fea/ChBeamSectionTaperedTimoshenko.cpp
+index 2a62b80..c80c960 100644
+--- a/src/chrono/fea/ChBeamSectionTaperedTimoshenko.cpp
++++ b/src/chrono/fea/ChBeamSectionTaperedTimoshenko.cpp
+@@ -207,7 +207,7 @@ auto GetAverageValue3 = [](const double mv1, const double mv2) {
+         // std::cerr << "WARNING: negative value, error!" << std::endl;
+         return GetAverageValue(mv1, mv2);
+     }
+-    return (mv1 + std::sqrt(mv1 * mv2) + mv2) * CH_1_3;
++    return (mv1 + std::copysign(std::sqrt(mv1 * mv2), mv1) + mv2) * CH_1_3;
+ };
+ // For more information, please refer to ANSYS theory document in the chapters of tapered beam element.
+ auto GetAverageValue5 = [](const double mv1, const double mv2) {
+@@ -215,8 +215,8 @@ auto GetAverageValue5 = [](const double mv1, const double mv2) {
+         // std::cerr << "WARNING: negative value, error!" << std::endl;
+         return GetAverageValue(mv1, mv2);
+     }
+-    return (mv1 + std::pow(mv1 * mv1 * mv1 * mv2, 0.25) + std::sqrt(mv1 * mv2) +
+-            std::pow(mv1 * mv2 * mv2 * mv2, 0.25) + mv2) /
++    return (mv1 + std::copysign(std::pow(mv1 * mv1 * mv1 * mv2, 0.25), mv1) + std::copysign(std::sqrt(mv1 * mv2), mv1) +
++            std::copysign(std::pow(mv1 * mv2 * mv2 * mv2, 0.25), mv1) + mv2) /
+            5.0;
+ };
+ 
+@@ -257,10 +257,10 @@ void ChBeamSectionTaperedTimoshenkoAdvancedGeneric::ComputeAverageSectionParamet
+     // rotate the bending and shear stiffnesses from elastic axis to mass axis
+     double cosphi1 = std::cos(mass_phi1);
+     double sinphi1 = std::sin(mass_phi1);
+-    double EImyy1 = EIyy1 * cosphi1 + EIzz1 * sinphi1;
+-    double EImzz1 = -EIyy1 * sinphi1 + EIzz1 * cosphi1;
+-    double GAmyy1 = GAyy1 * cosphi1 + GAzz1 * sinphi1;
+-    double GAmzz1 = -GAyy1 * sinphi1 + GAzz1 * cosphi1;
++    double EImyy1 = EIyy1 * cosphi1 * cosphi1 + EIzz1 * sinphi1 * sinphi1;
++    double EImzz1 = EIyy1 * sinphi1 * sinphi1 + EIzz1 * cosphi1 * cosphi1;
++    double GAmyy1 = GAyy1 * cosphi1 * cosphi1 + GAzz1 * sinphi1 * sinphi1;
++    double GAmzz1 = GAyy1 * sinphi1 * sinphi1 + GAzz1 * cosphi1 * cosphi1;
+     DampingCoefficients rdamping_coeff1 = this->sectionA->GetRayleighDamping();
+     double artificial_factor_for_shear_damping1 = this->sectionA->GetArtificialFactorForShearDamping();
+ 
+@@ -296,10 +296,10 @@ void ChBeamSectionTaperedTimoshenkoAdvancedGeneric::ComputeAverageSectionParamet
+     // rotate the bending and shear stiffnesses from elastic axis to mass axis
+     double cosphi2 = std::cos(mass_phi2);
+     double sinphi2 = std::sin(mass_phi2);
+-    double EImyy2 = EIyy2 * cosphi2 + EIzz2 * sinphi2;
+-    double EImzz2 = -EIyy2 * sinphi2 + EIzz2 * cosphi2;
+-    double GAmyy2 = GAyy2 * cosphi2 + GAzz2 * sinphi2;
+-    double GAmzz2 = -GAyy2 * sinphi2 + GAzz2 * cosphi2;
++    double EImyy2 = EIyy2 * cosphi2 * cosphi2 + EIzz2 * sinphi2 * sinphi2;
++    double EImzz2 = EIyy2 * sinphi2 * sinphi2 + EIzz2 * cosphi2 * cosphi2;
++    double GAmyy2 = GAyy2 * cosphi2 * cosphi2 + GAzz2 * sinphi2 * sinphi2;
++    double GAmzz2 = GAyy2 * sinphi2 * sinphi2 + GAzz2 * cosphi2 * cosphi2;
+     DampingCoefficients rdamping_coeff2 = this->sectionB->GetRayleighDamping();
+     double artificial_factor_for_shear_damping2 = this->sectionB->GetArtificialFactorForShearDamping();
+ 
+@@ -586,8 +586,8 @@ void ChBeamSectionTaperedTimoshenkoAdvancedGeneric::ComputeConsistentInertiaMatr
+     double Jxx = this->avg_sec_par->Jxx;
+     double Qy = this->avg_sec_par->Qy;
+     double Qz = this->avg_sec_par->Qz;
+-    double phiy = this->avg_sec_par->phimy;
+-    double phiz = this->avg_sec_par->phimz;
++    double phiy = this->avg_sec_par->phiy;
++    double phiz = this->avg_sec_par->phiz;
+ 
+     double phiy2 = phiy * phiy;
+     double phiz2 = phiz * phiz;

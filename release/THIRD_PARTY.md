@@ -1,6 +1,6 @@
 # Third-party components in this wheel
 
-This wheel is ProjectChrono built from source with three patches by XFlow
+This wheel is ProjectChrono built from source with patches by XFlow
 Energy. It contains, compiled in or bundled, the components below; each one's
 license text is in this directory.
 

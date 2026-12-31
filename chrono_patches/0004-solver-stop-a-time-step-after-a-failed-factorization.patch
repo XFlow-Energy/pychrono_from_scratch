@@ -1,0 +1,97 @@
+solver: stop a time step after a failed factorization
+
+A time step whose matrix could not be factored stops with an exception (HHT, Newmark), and SparseLU no longer solves with a failed
+factorization, which wrote outside its memory and ended the process.
+
+Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).
+Chrono main eda8503dd7df4b36c7d4fd31ffe4ca19270b9943 (2026-12-29): not fixed there; the patch applies unchanged (the one change of
+main to ChDirectSolverLS, fc1b32b31, is about SparseQR).
+
+diff --git a/src/chrono/solver/ChDirectSolverLS.cpp b/src/chrono/solver/ChDirectSolverLS.cpp
+index e219b56..57cfa57 100644
+--- a/src/chrono/solver/ChDirectSolverLS.cpp
++++ b/src/chrono/solver/ChDirectSolverLS.cpp
+@@ -324,6 +324,10 @@ bool ChSolverSparseLU::FactorizeMatrix(bool analyze) {
+ }
+ 
+ bool ChSolverSparseLU::SolveSystem() {
++    if (m_engine.info() != Eigen::Success) {
++        m_sol.setZero(m_rhs.size());
++        return false;
++    }
+     m_sol = m_engine.solve(m_rhs);
+     return (m_engine.info() == Eigen::Success);
+ }
+diff --git a/src/chrono/timestepper/ChTimestepperHHT.cpp b/src/chrono/timestepper/ChTimestepperHHT.cpp
+index 682bac0..763315b 100644
+--- a/src/chrono/timestepper/ChTimestepperHHT.cpp
++++ b/src/chrono/timestepper/ChTimestepperHHT.cpp
+@@ -13,6 +13,7 @@
+ // =============================================================================
+ 
+ #include <cmath>
++#include <stdexcept>
+ 
+ #include "chrono/timestepper/ChTimestepperHHT.h"
+ 
+@@ -140,17 +141,24 @@ void ChTimestepperHHT::Increment() {
+         Qc_do_clamp, Qc_clamping);  //  (Qc sign will be flipped later in StateSolveCorrection)
+ 
+     // Solve linear system
+-    integrable->StateSolveCorrection(Ds, Dl, R, Qc,
+-                                     1 / (1 + alpha),    // factor for  M
+-                                     -h * gamma,         // factor for  dF/dv
+-                                     -h * h * beta,      // factor for  dF/dx
+-                                     Xnew, Vnew, T + h,  // not used here (force_scatter = false)
+-                                     false,              // do not scatter states
+-                                     UpdateFlags::UPDATE_ALL_NO_VISUAL,  // no need for full update, since no scatter
+-                                     call_setup,         // if true, call the solver's Setup function
+-                                     call_analyze        // if true, call the solver's Setup analyze phase
++    const bool success = integrable->StateSolveCorrection(Ds, Dl, R, Qc,
++                                                          1 / (1 + alpha),    // factor for  M
++                                                          -h * gamma,         // factor for  dF/dv
++                                                          -h * h * beta,      // factor for  dF/dx
++                                                          Xnew, Vnew, T + h,  // not used here (force_scatter = false)
++                                                          false,              // do not scatter states
++                                                          UpdateFlags::UPDATE_ALL_NO_VISUAL,  // no need for full update, since no scatter
++                                                          call_setup,         // if true, call the solver's Setup function
++                                                          call_analyze        // if true, call the solver's Setup analyze phase
+     );
+ 
++    if (!success) {
++        integrable->StateScatter(X, V, T, UpdateFlags::UPDATE_ALL);  // back to the start of the step
++        call_setup = true;
++        call_analyze = true;
++        throw std::runtime_error("ChTimestepperHHT: the setup of the linear solver failed.");
++    }
++
+     // Update estimate of state at T+h
+     Lnew += Dl;  // not -= Dl because we assume StateSolveCorrection flips sign of Dl
+     Anew += Ds;
+diff --git a/src/chrono/timestepper/ChTimestepperImplicit.cpp b/src/chrono/timestepper/ChTimestepperImplicit.cpp
+index 1e40641..c6e5215 100644
+--- a/src/chrono/timestepper/ChTimestepperImplicit.cpp
++++ b/src/chrono/timestepper/ChTimestepperImplicit.cpp
+@@ -1058,7 +1058,7 @@ void ChTimestepperNewmark::OnAdvance(double dt) {
+         if (verbose && jacobian_update_method != JacobianUpdate::EVERY_ITERATION && call_setup)
+             cout << " Newmark call Setup." << endl;
+ 
+-        integrable->StateSolveCorrection(       //
++        const bool success = integrable->StateSolveCorrection(  //
+             Ds, Dl, R, Qc,                      //
+             1.0,                                // factor for M
+             -dt * gamma,                        // factor for dF/dv
+@@ -1070,6 +1070,13 @@ void ChTimestepperNewmark::OnAdvance(double dt) {
+             call_analyze                        // if true, call the solver's Setup analyze phase
+         );
+ 
++        if (!success) {
++            integrable->StateScatter(X, V, T, UpdateFlags::UPDATE_ALL);  // back to the start of the step
++            call_setup = true;
++            call_analyze = true;
++            throw std::runtime_error("ChTimestepperNewmark: the setup of the linear solver failed.");
++        }
++
+         num_step_iters++;
+         num_step_solves++;
+         if (call_setup) {

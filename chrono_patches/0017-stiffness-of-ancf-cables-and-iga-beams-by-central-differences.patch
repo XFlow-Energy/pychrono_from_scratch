@@ -1,0 +1,102 @@
+(fea) stiffness of ANCF cables and IGA beams by central differences
+
+The stiffness matrices of ANCF cables and IGA beams are taken by central and not one-sided differences. Before, a cable or beam not
+parallel to an axis got a wrong bending stiffness: clear for a cable with little or no tension, below 0.01 % with ordinary tension. Costs one more
+evaluation of the forces per coordinate. Can be left out on its own.
+
+Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).
+Chrono main eda8503dd7df4b36c7d4fd31ffe4ca19270b9943 (2026-12-29): not fixed there (the stiffness is still taken by one-sided
+differences). The part for ChElementBeamIGA.cpp applies unchanged; the part for ChElementCableANCF.cpp does not, because main has
+changed that file, and has to be written anew.
+
+diff --git a/src/chrono/fea/ChElementBeamIGA.cpp b/src/chrono/fea/ChElementBeamIGA.cpp
+index 91dfbff..3ad5597 100644
+--- a/src/chrono/fea/ChElementBeamIGA.cpp
++++ b/src/chrono/fea/ChElementBeamIGA.cpp
+@@ -243,19 +243,25 @@ void ChElementBeamIGA::ComputeKRMmatricesGlobal(ChMatrixRef H, double Kfactor, d
+         ChState state_x_inc(mrows_x, nullptr);
+         ChStateDelta state_delta(mrows_w, nullptr);
+ 
+-        // Compute K=-dQ(x,v)/dx by backward differentiation
++        // Compute K=-dQ(x,v)/dx by central differences. One-sided differences are not enough: the axial stiffness is much larger
++        // than the bending stiffness, and their error couples the two if the beam is not parallel to a coordinate axis.
+         state_delta.setZero(mrows_w, nullptr);
++        ChVectorDynamic<> Q2(mrows_w);
+ 
+         for (int i = 0; i < mrows_w; ++i) {
+-            state_delta(i) += Delta;
++            state_delta(i) = Delta;
+             this->LoadableStateIncrement(0, state_x_inc, state_x, 0,
+                                          state_delta);  // exponential, usually state_x_inc(i) = state_x(i) + Delta;
+-
+             Q1.setZero(mrows_w);
+             this->ComputeInternalForces_impl(Q1, state_x_inc, state_w, true);  // Q1 = Q(x+Dx, v)
+-            state_delta(i) -= Delta;
+ 
+-            Jcolumn = (Q1 - Q0) * (-1.0 / Delta);  // - sign because K=-dQ/dx
++            state_delta(i) = -Delta;
++            this->LoadableStateIncrement(0, state_x_inc, state_x, 0, state_delta);
++            Q2.setZero(mrows_w);
++            this->ComputeInternalForces_impl(Q2, state_x_inc, state_w, true);  // Q2 = Q(x-Dx, v)
++            state_delta(i) = 0;
++
++            Jcolumn = (Q1 - Q2) * (-0.5 / Delta);  // - sign because K=-dQ/dx
+             K.col(i) = Jcolumn;
+         }
+ 
+diff --git a/src/chrono/fea/ChElementCableANCF.cpp b/src/chrono/fea/ChElementCableANCF.cpp
+index 02901a8..9c88118 100644
+--- a/src/chrono/fea/ChElementCableANCF.cpp
++++ b/src/chrono/fea/ChElementCableANCF.cpp
+@@ -106,37 +106,21 @@ void ChElementCableANCF::ComputeInternalJacobians(double Kfactor, double Rfactor
+         ChVector3d pos_dt[2] = {m_nodes[0]->GetPosDt(), m_nodes[1]->GetPosDt()};
+         ChVector3d D_dt[2] = {m_nodes[0]->GetSlope1Dt(), m_nodes[1]->GetSlope1Dt()};
+ 
+-        // Add part of the Jacobian stemming from elastic forces
++        // Add part of the Jacobian stemming from elastic forces.
++        // Central differences: one-sided ones are not enough, because the axial stiffness is much larger than the bending
++        // stiffness, and their error couples the two if the cable is not parallel to a coordinate axis.
++        ChVectorDynamic<> F2(12);
+         for (int inode = 0; inode < 2; ++inode) {
+-            pos[inode].x() += diff;
+-            ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
+-            m_JacobianMatrix.col(0 + inode * 6) = (F0 - F1) * (1.0 / diff) * Kfactor;
+-            pos[inode].x() -= diff;
+-
+-            pos[inode].y() += diff;
+-            ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
+-            m_JacobianMatrix.col(1 + inode * 6) = (F0 - F1) * (1.0 / diff) * Kfactor;
+-            pos[inode].y() -= diff;
+-
+-            pos[inode].z() += diff;
+-            ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
+-            m_JacobianMatrix.col(2 + inode * 6) = (F0 - F1) * (1.0 / diff) * Kfactor;
+-            pos[inode].z() -= diff;
+-
+-            D[inode].x() += diff;
+-            ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
+-            m_JacobianMatrix.col(3 + inode * 6) = (F0 - F1) * (1.0 / diff) * Kfactor;
+-            D[inode].x() -= diff;
+-
+-            D[inode].y() += diff;
+-            ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
+-            m_JacobianMatrix.col(4 + inode * 6) = (F0 - F1) * (1.0 / diff) * Kfactor;
+-            D[inode].y() -= diff;
+-
+-            D[inode].z() += diff;
+-            ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
+-            m_JacobianMatrix.col(5 + inode * 6) = (F0 - F1) * (1.0 / diff) * Kfactor;
+-            D[inode].z() -= diff;
++            for (int i = 0; i < 6; ++i) {
++                double& coord = i < 3 ? pos[inode][i] : D[inode][i - 3];
++                const double coord0 = coord;
++                coord = coord0 + diff;
++                ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F1);
++                coord = coord0 - diff;
++                ComputeInternalForces_Impl(pos[0], D[0], pos[1], D[1], pos_dt[0], D_dt[0], pos_dt[1], D_dt[1], F2);
++                coord = coord0;
++                m_JacobianMatrix.col(i + inode * 6) = (F2 - F1) * (0.5 / diff) * Kfactor;
++            }
+         }
+ 
+         // Add part of the Jacobian stemming from internal damping forces, if selected by user.
