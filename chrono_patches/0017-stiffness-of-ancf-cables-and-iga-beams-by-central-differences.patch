@@ -1,7 +1,7 @@
 (fea) stiffness of ANCF cables and IGA beams by central differences
 
 The stiffness matrices of ANCF cables and IGA beams are taken by central and not one-sided differences. Before, a cable or beam not
-parallel to an axis got a wrong bending stiffness: clear for a cable with little or no tension, below 0.01 % with ordinary tension. Costs one more
+parallel to an axis got a wrong bending stiffness: clear for a cable with little or no tension, and growing with the number of elements. Costs one more
 evaluation of the forces per coordinate. Can be left out on its own.
 
 Made for Chrono 11.0.0-beta.3 (148ca728a08ccc1216cc1c8cefc5c9518a4551ac).

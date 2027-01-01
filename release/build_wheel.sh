@@ -31,7 +31,7 @@ CHRONO_SUM=9b1f99ec48fab24886479674713ffa69c41ab3a99db2cfaf15bd23348af96cab
 EIGEN_VER=5.0.1
 EIGEN_URL=https://gitlab.com/libeigen/eigen/-/archive/$EIGEN_VER/eigen-$EIGEN_VER.tar.gz
 EIGEN_SUM=e9c326dc8c05cd1e044c71f30f1b2e34a6161a3b6ecf445d56b53ff1669e3dec
-BUILD_NUMBER=9  # bump for every published binary; the release tag and the kit's URL carry it
+BUILD_NUMBER=10  # bump for every published binary; the release tag and the kit's URL carry it
 
 w() { cygpath -w "$1" 2>/dev/null || echo "$1"; }
 # cmd.exe through Git Bash: without these, MSYS rewrites the /c switch into a
